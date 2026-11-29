@@ -1,32 +1,55 @@
 "use client"
 
-import { useId, useState, type ComponentType, type ReactNode } from "react"
+import { useState, type ComponentType, type CSSProperties, type ReactNode } from "react"
 import { ArrowLeft, ChevronDown, ChevronRight, Plus } from "lucide-react"
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 
+import { Button } from "@charlotte-ui/button"
 import { cn } from "@charlotte-ui/utils"
 
 /*
- * Layout grid. The panel carries an 8px inset and every row another 8px, so
- * there are exactly two left edges: 8px for surfaces (row fills, the action
- * row) and 16px for content (icons, labels, section headings). Nothing else
+ * Layout grid. The panel carries a 10px inset and every row another 12px, so
+ * there are exactly two left edges: 10px for surfaces (row pills, the action
+ * row) and 22px for content (icons, labels, section headings). Nothing else
  * adds horizontal padding.
+ *
+ * Rows are pills. Labels sit in the sidebar's own colour and icons are muted,
+ * so a row reads by its label; the fills carry hover and selection.
  */
-const ROW =
-  "relative flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] leading-none outline-none transition-colors " +
-  "focus-visible:ring-2 focus-visible:ring-sidebar-ring/60"
-const ROW_IDLE =
-  "text-sidebar-foreground/75 hover:bg-sidebar-foreground/[0.035] hover:text-sidebar-foreground"
-const ROW_ACTIVE = "text-sidebar-foreground"
-const ICON = "relative size-4 shrink-0 transition-colors"
-const ICON_IDLE = "text-muted-foreground group-hover/row:text-sidebar-foreground/80"
-const HEADING = "flex h-7 items-center px-2 text-[11.5px] font-medium text-muted-foreground"
+// A pressed row rises so its glass lens blooms over its neighbours.
+const ROW_SHELL =
+  "relative flex h-9 w-full items-center rounded-full text-sm has-[[data-slot=button-glass]]:z-10 " +
+  // Same timing as the gliding pill, so the active fill crossfades with it.
+  "transition-[background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+/**
+ * The row's main button, a ghost `Button` so presses get the glass lens. Its
+ * content goes in one `ROW_CONTENT` span: `Button` centres its children, so the
+ * span fills it and carries the padding.
+ */
+const ROW_BUTTON =
+  "h-full min-w-0 flex-1 rounded-full bg-transparent px-0 has-[>svg]:px-0 text-left font-normal text-inherit " +
+  // The gliding pill is the hover fill, and rows don't lift on hover.
+  "transform-none! hover:bg-transparent focus-visible:ring-2 focus-visible:ring-sidebar-ring " +
+  "[&>[data-slot=button-glass]]:rounded-full"
+const ROW_CONTENT = "flex w-full min-w-0 items-center gap-3 px-3"
+const ROW_IDLE = "text-sidebar-foreground/80 hover:text-sidebar-foreground"
+const ROW_ACTIVE = "bg-sidebar-foreground/[0.09] text-sidebar-foreground"
+const ICON_TONE = "[&_svg]:text-muted-foreground"
+const HEADING = "flex h-7 items-center gap-1 px-3 text-[13px] font-medium text-muted-foreground"
 
-/** Fill strength for the active row; the actions overlay blends into it. */
-const ACTIVE_MIX = "color-mix(in oklab, var(--sidebar), var(--sidebar-foreground) 8.5%)"
-const HOVER_MIX = "color-mix(in oklab, var(--sidebar), var(--sidebar-foreground) 3.5%)"
+/**
+ * While a row's actions show, its content fades out under them, so whatever
+ * fill is behind the row shows through. `--actions-w` is the measured width of
+ * the actions and `--fade-from` how far they reach into the content.
+ */
+const ACTIONS_FADE =
+  "[--row-fade:linear-gradient(to_left,transparent_var(--fade-from),black_calc(var(--fade-from)+24px))] " +
+  "group-hover/row:[mask-image:var(--row-fade)] group-focus-within/row:[mask-image:var(--row-fade)] " +
+  "group-has-[[data-state=open]]/row:[mask-image:var(--row-fade)]"
 
-const FILL_TRANSITION = { type: "spring", stiffness: 520, damping: 42, mass: 0.6 } as const
+/** Fades rows out at the top and bottom edges of the scroll area. */
+const SCROLL_MASK =
+  "[mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-32px),transparent)]"
 
 const PANEL_TRANSITION = {
   duration: 0.22,
@@ -83,12 +106,12 @@ type NavItem = {
   /** Slides a nested panel in from the right when the item is clicked. Nests to any depth. */
   submenu?: NavSubmenu
   /**
-   * Rows shown inline under this one, indented to its label, such as a
+   * Rows shown inline under this one, indented beside a guide line, such as a
    * project's conversations. One level only: children's own `children` are
    * ignored; use `submenu` for anything deeper.
    *
-   * Clicking the row runs `onClick` and expands it; the chevron that replaces
-   * the icon on hover toggles it without navigating.
+   * Clicking the row runs `onClick` and expands it; the chevron at the end of
+   * the row toggles it without navigating.
    */
   children?: NavItem[]
   /** Uncontrolled initial state for `children`. Defaults to collapsed. */
@@ -138,12 +161,20 @@ function useDisclosure(value: boolean | undefined, initial: boolean, onChange?: 
   ] as const
 }
 
+// Clips only while the height animates, so a pressed row's glass lens can
+// bloom past the edges once it's open.
 const COLLAPSE = {
-  initial: { height: 0, opacity: 0 },
-  animate: { height: "auto", opacity: 1 },
-  exit: { height: 0, opacity: 0 },
+  initial: { height: 0, opacity: 0, overflow: "hidden" },
+  animate: { height: "auto", opacity: 1, overflow: "hidden", transitionEnd: { overflow: "visible" } },
+  exit: { height: 0, opacity: 0, overflow: "hidden" },
   transition: { duration: 0.18, ease: [0.32, 0.72, 0, 1] },
 } as const
+
+/** Expands and collapses its children. */
+function Collapse({ children }: { children: ReactNode }) {
+  const reduced = useReducedMotion()
+  return <motion.div {...(reduced ? {} : COLLAPSE)}>{children}</motion.div>
+}
 
 export function Sidebar({
   sections,
@@ -165,7 +196,6 @@ export function Sidebar({
    */
   panelClassName?: string
 }) {
-  const uid = useId()
   const prefersReducedMotion = useReducedMotion()
   const [{ path, direction }, setPanel] = useState<{ path: string[]; direction: 1 | -1 }>({
     path: [],
@@ -216,31 +246,61 @@ export function Sidebar({
             animate={prefersReducedMotion ? undefined : "center"}
             exit={prefersReducedMotion ? undefined : "exit"}
             transition={PANEL_TRANSITION}
-            className={cn("absolute inset-0 flex flex-col gap-3 overflow-y-auto p-2", panelClassName)}
+            className={cn(
+              "absolute inset-0 overflow-y-auto overscroll-contain px-2.5 pt-3 pb-8",
+              "[scrollbar-width:thin] [scrollbar-color:var(--sidebar-border)_transparent]",
+              SCROLL_MASK,
+              panelClassName
+            )}
           >
-            {current ? (
-              <div className="flex flex-col gap-1">
-                <button type="button" onClick={goBack} className={cn("group/row", ROW, ROW_IDLE)}>
-                  <ArrowLeft className={cn(ICON, ICON_IDLE)} />
-                  <span className="truncate">{current.submenu.backLabel ?? "Back"}</span>
-                </button>
-                {current.submenu.header}
-                {current.submenu.label ? <div className={HEADING}>{current.submenu.label}</div> : null}
-              </div>
-            ) : null}
-            <LayoutGroup id={`${uid}-${panelKey}`}>
+            <div ref={followHover} className="relative flex flex-col gap-5">
+              {/* The one moving indicator: a pill that glides to the row under
+                  the pointer or keyboard focus. The active row has its own
+                  fill, so the pill hides over it and labels never shift. */}
+              <div
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute top-0 left-0 rounded-full bg-sidebar-foreground/[0.055] opacity-0",
+                  "transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:transition-[translate,width,height,opacity]"
+                )}
+              />
+              {current ? (
+                <div className="flex flex-col gap-2">
+                  <div data-sidebar-row="" className={cn(ROW_SHELL, ROW_IDLE, ICON_TONE)}>
+                    <Button variant="ghost" onClick={goBack} className={ROW_BUTTON}>
+                      <span className={ROW_CONTENT}>
+                        <ArrowLeft />
+                        <span className="truncate">{current.submenu.backLabel ?? "Back"}</span>
+                      </span>
+                    </Button>
+                  </div>
+                  {current.submenu.header}
+                  {current.submenu.label ? (
+                    // Sits on the sections below like their own headings, across the gap.
+                    <div className={cn(HEADING, "mt-3 -mb-5")}>{current.submenu.label}</div>
+                  ) : null}
+                </div>
+              ) : null}
               <NavSections onOpenSubmenu={openSubmenu} sections={panelSections} />
-            </LayoutGroup>
+            </div>
           </motion.div>
         </AnimatePresence>
       </div>
 
       {newLabel ? (
-        <div className={cn("p-2 pt-0", panelClassName)}>
-          <button type="button" onClick={onNewClick} className={cn("group/row", ROW, ROW_IDLE)}>
-            <Plus className={cn(ICON, ICON_IDLE)} />
-            <span className="truncate">{newLabel}</span>
-          </button>
+        <div className={cn("px-2.5 pt-1 pb-2.5", panelClassName)}>
+          {/* The one raised surface: Charlotte's outline pill. */}
+          <Button
+            variant="outline"
+            fullWidth
+            onClick={onNewClick}
+            className="h-9 px-0 font-normal has-[>svg]:px-0"
+          >
+            <span className={ROW_CONTENT}>
+              <Plus className="text-muted-foreground" />
+              <span className="truncate">{newLabel}</span>
+            </span>
+          </Button>
         </div>
       ) : null}
     </nav>
@@ -277,12 +337,11 @@ function NavSectionBlock({
   first: boolean
   onOpenSubmenu: (key: string) => void
 }) {
-  const reduced = useReducedMotion()
   const collapsible = Boolean(section.collapsible && section.label)
   const [open, setOpen] = useDisclosure(undefined, section.defaultOpen ?? true)
 
   const items = (
-    <div className="space-y-px">
+    <div className="flex flex-col gap-0.5">
       {section.items.map((item) => (
         <NavRow key={itemKey(item)} item={item} onOpenSubmenu={onOpenSubmenu} />
       ))}
@@ -290,7 +349,7 @@ function NavSectionBlock({
   )
 
   return (
-    <div className={cn(section.separator && !first && "border-t border-sidebar-border/70 pt-3")}>
+    <div className={cn(section.separator && !first && "-mt-2.5 border-t border-sidebar-border pt-2.5")}>
       {section.label ? (
         collapsible ? (
           <button
@@ -299,25 +358,23 @@ function NavSectionBlock({
             aria-expanded={open}
             className={cn(
               HEADING,
-              "group/heading gap-1 rounded-md outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring/60"
+              "mb-0.5 w-full rounded-full outline-none transition-colors hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
             )}
           >
             {section.label}
             <ChevronDown
-              className={cn("size-3.5 transition-transform", !open && "-rotate-90")}
+              className={cn("ml-auto size-3.5 transition-transform", !open && "-rotate-90")}
               aria-hidden
             />
           </button>
         ) : (
-          <div className={HEADING}>{section.label}</div>
+          <div className={cn(HEADING, "mb-0.5")}>{section.label}</div>
         )
       ) : null}
       {collapsible ? (
         <AnimatePresence initial={false}>
           {open ? (
-            <motion.div {...(reduced ? {} : COLLAPSE)} className="overflow-hidden">
-              {items}
-            </motion.div>
+            <Collapse>{items}</Collapse>
           ) : null}
         </AnimatePresence>
       ) : (
@@ -336,7 +393,6 @@ function NavRow({
   onOpenSubmenu: (key: string) => void
   nested?: boolean
 }) {
-  const reduced = useReducedMotion()
   const children = nested ? undefined : item.children
   const [open, setOpen] = useDisclosure(item.open, item.defaultOpen ?? false, item.onOpenChange)
   const Icon = item.icon
@@ -347,25 +403,17 @@ function NavRow({
   return (
     <>
       <div
+        data-sidebar-row=""
+        data-active={active}
         className={cn(
           "group/row",
-          ROW,
-          "p-0",
-          active ? ROW_ACTIVE : muted ? "text-muted-foreground hover:bg-sidebar-foreground/[0.035] hover:text-sidebar-foreground" : ROW_IDLE
+          ROW_SHELL,
+          ICON_TONE,
+          active ? ROW_ACTIVE : muted ? "text-muted-foreground hover:text-sidebar-foreground" : ROW_IDLE
         )}
       >
-        {/* The one moving indicator: a fill that travels between rows. Nothing
-            else about the row changes on select, so labels never shift. */}
-        {active ? (
-          <motion.span
-            layoutId="active-fill"
-            aria-hidden
-            transition={reduced ? { duration: 0 } : FILL_TRANSITION}
-            className="absolute inset-0 rounded-md bg-sidebar-foreground/[0.085]"
-          />
-        ) : null}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           onClick={() => {
             item.onClick?.()
             if (item.submenu) onOpenSubmenu(itemKey(item))
@@ -373,53 +421,44 @@ function NavRow({
           }}
           aria-current={item.active ? "page" : undefined}
           aria-haspopup={item.submenu ? "menu" : undefined}
-          className="relative flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left outline-none"
+          className={ROW_BUTTON}
         >
-          {Icon ? (
-            <Icon
-              className={cn(
-                ICON,
-                active ? "text-sidebar-foreground" : ICON_IDLE,
-                children && "group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0"
-              )}
-            />
-          ) : null}
-          <span className="min-w-0 flex-1 truncate">{item.label}</span>
-          {item.badge}
-          {item.submenu ? (
-            <ChevronRight className="relative size-3.5 shrink-0 text-muted-foreground/70" />
-          ) : null}
-        </button>
+          <span
+            className={cn(ROW_CONTENT, children && "pr-0", item.actions && ACTIONS_FADE)}
+            // The content ends 12px short of the actions' edge unless the chevron follows it.
+            style={{ "--fade-from": `max(0px, var(--actions-w, 0px) - ${children ? 0 : 12}px)` } as CSSProperties}
+          >
+            {Icon ? <Icon /> : null}
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {item.badge}
+            {item.submenu ? <ChevronRight className="size-3.5!" /> : null}
+          </span>
+        </Button>
 
-        {/* The chevron sits over the icon: toggles without navigating. */}
-        {children && Icon ? (
+        {/* The trailing chevron toggles the children without navigating. */}
+        {children ? (
           <button
             type="button"
             onClick={() => setOpen(!open)}
             aria-expanded={open}
             aria-label={`${open ? "Collapse" : "Expand"} ${item.label}`}
-            className={cn(
-              "absolute inset-y-0 left-0 grid w-8 place-items-center rounded-md text-muted-foreground outline-none",
-              "opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-sidebar-ring/60",
-              "hover:text-sidebar-foreground"
-            )}
+            className="relative grid h-full w-9 shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
           >
-            <ChevronRight className={cn("size-4 transition-transform", open && "rotate-90")} />
+            <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
           </button>
         ) : null}
 
         {item.actions ? (
           <div
+            ref={measureActions}
             className={cn(
-              "absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-r-md pr-1 pl-6",
+              "absolute inset-y-0 flex items-center gap-0.5 pr-1.5",
+              // Leave the chevron uncovered so the row can still collapse.
+              children ? "right-9" : "right-0",
               "opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100",
-              "[&_button]:grid [&_button]:size-6 [&_button]:place-items-center [&_button]:rounded [&_button]:text-muted-foreground",
+              "[&_button]:grid [&_button]:size-6 [&_button]:place-items-center [&_button]:rounded-full [&_button]:text-muted-foreground",
               "[&_button:hover]:bg-sidebar-foreground/10 [&_button:hover]:text-sidebar-foreground"
             )}
-            // Fades the label out under the actions; the stop matches the fill below.
-            style={{
-              background: `linear-gradient(to left, ${active ? ACTIVE_MIX : HOVER_MIX} 65%, transparent)`,
-            }}
           >
             {item.actions}
           </div>
@@ -429,27 +468,110 @@ function NavRow({
       {children ? (
         <AnimatePresence initial={false}>
           {open ? (
-            <motion.div {...(reduced ? {} : COLLAPSE)} className="overflow-hidden">
+            <Collapse>
               {/* Children start at the parent's label edge; the guide runs
-                  under the parent's icon. Without an icon they indent by 12px. */}
-              <div className={cn("relative space-y-px pt-px", Icon ? "pl-[26px]" : "pl-3")}>
+                  under the parent's icon. Without an icon they indent by 16px. */}
+              <div className={cn("relative flex flex-col gap-0.5 pt-0.5", Icon ? "pl-7" : "pl-4")}>
                 <span
                   aria-hidden
-                  className={cn(
-                    "absolute inset-y-0 w-px bg-sidebar-border",
-                    Icon ? "left-4" : "left-1.5"
-                  )}
+                  className={cn("absolute inset-y-1 w-px bg-sidebar-border", Icon ? "left-5" : "left-2")}
                 />
                 {children.map((child) => (
                   <NavRow key={itemKey(child)} item={child} onOpenSubmenu={onOpenSubmenu} nested />
                 ))}
               </div>
-            </motion.div>
+            </Collapse>
           ) : null}
         </AnimatePresence>
       ) : null}
     </>
   )
+}
+
+/** Publishes the actions' width on the row as `--actions-w`, for `ACTIONS_FADE`. */
+function measureActions(actions: HTMLDivElement | null) {
+  const row = actions?.parentElement
+  if (!actions || !row) return
+  const observer = new ResizeObserver(() => {
+    row.style.setProperty("--actions-w", `${actions.offsetWidth}px`)
+  })
+  observer.observe(actions)
+  return () => observer.disconnect()
+}
+
+/**
+ * Glides the area's first child, an absolutely positioned block, to the row
+ * under the mouse or keyboard focus, and hides it over the active row. Rows
+ * are marked with `data-sidebar-row`, so buttons inside a row, such as its
+ * chevron or actions, keep the block on the row.
+ */
+function followHover(area: HTMLDivElement | null) {
+  const block = area?.firstElementChild
+  if (!area || !(block instanceof HTMLElement)) return
+  let current: Element | null = null
+
+  const show = (row: Element | null) => {
+    if (row === current) return
+    // Glide between rows; appear in place when coming from outside.
+    block.style.transitionProperty = current ? "" : "opacity"
+    current = row
+    if (!row) {
+      block.style.opacity = "0"
+      return
+    }
+
+    const rect = row.getBoundingClientRect()
+    const origin = area.getBoundingClientRect()
+    block.style.translate = `${rect.left - origin.left}px ${rect.top - origin.top}px`
+    block.style.width = `${rect.width}px`
+    block.style.height = `${rect.height}px`
+    block.style.opacity = row.matches("[data-active=true]") ? "0" : "1"
+  }
+  const rowOf = (target: EventTarget | null) =>
+    target instanceof Element ? target.closest("[data-sidebar-row]") : null
+
+  const controller = new AbortController()
+  const { signal } = controller
+  area.addEventListener(
+    "pointerover",
+    (event) => {
+      const row = rowOf(event.target)
+      // Hold the position over headings and gaps.
+      if (row && event.pointerType === "mouse") show(row)
+    },
+    { signal }
+  )
+  area.addEventListener("pointerleave", () => show(null), { signal })
+  area.addEventListener(
+    "focusin",
+    (event) => {
+      if (event.target instanceof Element && event.target.matches(":focus-visible")) {
+        show(rowOf(event.target))
+      }
+    },
+    { signal }
+  )
+  area.addEventListener(
+    "focusout",
+    () => {
+      if (!area.matches(":hover")) show(null)
+    },
+    { signal }
+  )
+  // A click can make the row under the pointer active, so measure it again
+  // once React has rendered the change.
+  area.addEventListener(
+    "click",
+    () => {
+      const row = current
+      current = null
+      requestAnimationFrame(() => {
+        if (row?.isConnected) show(row)
+      })
+    },
+    { signal }
+  )
+  return () => controller.abort()
 }
 
 export type { NavItem as SidebarItem, NavSection as SidebarSection, NavSubmenu as SidebarSubmenu }

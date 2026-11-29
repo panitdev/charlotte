@@ -10,7 +10,7 @@ const meta: Meta<typeof Sidebar> = {
   tags: ["autodocs"],
   decorators: [
     (Story) => (
-      <div className="h-[560px] w-60 border-r border-sidebar-border bg-sidebar">
+      <div className="h-[560px] w-[268px] border-r border-sidebar-border bg-sidebar">
         <Story />
       </div>
     ),
