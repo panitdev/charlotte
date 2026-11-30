@@ -112,7 +112,11 @@ type ButtonProps = React.ComponentProps<"button"> &
  *   (Space/Enter) flashes it.
  *
  * The lens (and its backdrop-filter) is mounted only while it is visible.
- * `link` buttons and `asChild` skip it; `prefers-reduced-motion` turns it off.
+ * `link` buttons skip it; `prefers-reduced-motion` turns it off.
+ *
+ * With `asChild` the lens goes inside the child, which must be one element,
+ * such as a link. A link keeps its own behaviour: dragging it out (to a tab
+ * or bookmarks) cancels the press, and the lens settles back.
  */
 function Button({
   className,
@@ -188,6 +192,52 @@ function Button({
     if (isDisabled) endPress()
   }, [isDisabled]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const startPress = (e: React.PointerEvent) => {
+    if (e.defaultPrevented || isDisabled || !glassy || e.button !== 0) return
+    press.current?.cleanup()
+    const startX = e.clientX
+    const startY = e.clientY
+    // No pointer capture: releasing outside the button must still cancel the click.
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return
+      pullX.set(rubberBand(ev.clientX - startX))
+      pullY.set(rubberBand(ev.clientY - startY))
+    }
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId === e.pointerId) endPress()
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", up)
+    window.addEventListener("pointercancel", up)
+    press.current = {
+      cleanup: () => {
+        window.removeEventListener("pointermove", move)
+        window.removeEventListener("pointerup", up)
+        window.removeEventListener("pointercancel", up)
+      },
+    }
+    showLens()
+  }
+
+  // Keyboard (Space/Enter) clicks have detail 0: flash the lens like a tap.
+  const flashOnKeyboard = (e: React.MouseEvent) => {
+    if (e.detail === 0 && glassy && !isDisabled) {
+      showLens()
+      flashTimer.current = setTimeout(hideLens, 180)
+    }
+  }
+
+  /** Glass lens: the button's pill, grown past its edges, between the fill and the label. */
+  const glass = (className?: string) =>
+    lens ? (
+      <motion.span
+        aria-hidden
+        data-slot="button-glass"
+        className={cn("pointer-events-none absolute rounded-[inherit]", className)}
+        style={{ ...GLASS_STYLE, inset, x: pullX, y: pullY, scaleX, scaleY, opacity }}
+      />
+    ) : null
+
   const buttonRef = React.useRef<HTMLButtonElement>(null)
   const spacerRef = React.useRef<HTMLSpanElement>(null)
   const animatedWidth = useMotionValue(0)
@@ -261,8 +311,15 @@ function Button({
         data-slot="button"
         data-variant={variant}
         data-size={size}
-        className={cn(buttonVariants({ variant, size, fullWidth, className }))}
+        // `isolate` lets the lens sit under the child's own content, which
+        // isn't positioned, while staying over its fill.
+        className={cn(buttonVariants({ variant, size, fullWidth, className }), "isolate")}
         aria-disabled={isDisabled}
+        {...props}
+        onPointerDown={(event) => {
+          onPointerDown?.(event as React.PointerEvent<HTMLButtonElement>)
+          startPress(event)
+        }}
         onClick={(event) => {
           if (isDisabled) {
             event.preventDefault()
@@ -271,10 +328,11 @@ function Button({
           }
 
           onClick?.(event as React.MouseEvent<HTMLButtonElement>)
+          flashOnKeyboard(event)
         }}
-        {...props}
       >
-        {children}
+        {glass("-z-1")}
+        <Slot.Slottable>{children}</Slot.Slottable>
       </Slot.Root>
     )
   }
@@ -296,49 +354,14 @@ function Button({
       {...restProps}
       onPointerDown={(e) => {
         onPointerDown?.(e)
-        if (e.defaultPrevented || isDisabled || !glassy || e.button !== 0) return
-        press.current?.cleanup()
-        const startX = e.clientX
-        const startY = e.clientY
-        // No pointer capture: releasing outside the button must still cancel the click.
-        const move = (ev: PointerEvent) => {
-          if (ev.pointerId !== e.pointerId) return
-          pullX.set(rubberBand(ev.clientX - startX))
-          pullY.set(rubberBand(ev.clientY - startY))
-        }
-        const up = (ev: PointerEvent) => {
-          if (ev.pointerId === e.pointerId) endPress()
-        }
-        window.addEventListener("pointermove", move)
-        window.addEventListener("pointerup", up)
-        window.addEventListener("pointercancel", up)
-        press.current = {
-          cleanup: () => {
-            window.removeEventListener("pointermove", move)
-            window.removeEventListener("pointerup", up)
-            window.removeEventListener("pointercancel", up)
-          },
-        }
-        showLens()
+        startPress(e)
       }}
       onClick={(e) => {
         onClick?.(e)
-        // Keyboard (Space/Enter) clicks have detail 0: flash the lens like a tap.
-        if (e.detail === 0 && glassy && !isDisabled) {
-          showLens()
-          flashTimer.current = setTimeout(hideLens, 180)
-        }
+        flashOnKeyboard(e)
       }}
     >
-      {/* Glass lens: the button's pill, grown past its edges, between the fill and the label. */}
-      {lens ? (
-        <motion.span
-          aria-hidden
-          data-slot="button-glass"
-          className="pointer-events-none absolute rounded-[inherit]"
-          style={{ ...GLASS_STYLE, inset, x: pullX, y: pullY, scaleX, scaleY, opacity }}
-        />
-      ) : null}
+      {glass()}
       {content}
     </motion.button>
   )
