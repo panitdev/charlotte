@@ -124,3 +124,52 @@ export const Submenu: StoryObj<typeof Sidebar> = {
     )
   },
 }
+
+// ─── Links ────────────────────────────────────────────────────────────────
+
+// Rows with an `href` render as links; `linkComponent` swaps in a router's
+// `Link`. This one stands in for a router by keeping the story on the page.
+const StoryLink = ({ onClick, ...props }: React.ComponentProps<"a"> & { href: string }) => (
+  <a
+    onClick={(event) => {
+      onClick?.(event)
+      if (!event.metaKey && !event.ctrlKey && !event.shiftKey) event.preventDefault()
+    }}
+    {...props}
+  />
+)
+
+export const Links: StoryObj<typeof Sidebar> = {
+  render: () => {
+    const [path, setPath] = React.useState("/models")
+
+    const link = (href: string, label: string, extra: Partial<SidebarItem> = {}): SidebarItem => ({
+      label,
+      href,
+      active: path === href,
+      onClick: () => setPath(href),
+      ...extra,
+    })
+
+    return (
+      <Sidebar
+        linkComponent={StoryLink}
+        sections={[
+          {
+            items: [
+              link("/models", "Models", { icon: Cpu }),
+              link("/credentials", "Credentials", { icon: KeyRound }),
+              link("/settings", "Settings", {
+                icon: Settings,
+                submenu: {
+                  label: "Settings",
+                  sections: [{ items: [link("/settings/profile", "Profile", { icon: User })] }],
+                },
+              }),
+            ],
+          },
+        ]}
+      />
+    )
+  },
+}

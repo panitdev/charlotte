@@ -1,6 +1,15 @@
 "use client"
 
-import { useState, type ComponentType, type CSSProperties, type ReactNode } from "react"
+import {
+  createContext,
+  useContext,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from "react"
 import { ArrowLeft, ChevronDown, ChevronRight, Plus } from "lucide-react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 
@@ -101,6 +110,12 @@ type NavItem = {
   actions?: ReactNode
   /** `"muted"` for secondary links such as "View all". */
   tone?: "default" | "muted"
+  /**
+   * Renders the row as a link to this URL, through the sidebar's
+   * `linkComponent`. It can still open a sub-menu or its children; a click
+   * that opens the link elsewhere, such as Cmd-click, leaves the sidebar alone.
+   */
+  href?: string
   /** Called on click, including when the item also opens a sub-menu or its children. */
   onClick?: () => void
   /** Slides a nested panel in from the right when the item is clicked. Nests to any depth. */
@@ -130,6 +145,16 @@ type NavSection = {
   /** Uncontrolled initial state for a `collapsible` section. Defaults to open. */
   defaultOpen?: boolean
   items: NavItem[]
+}
+
+/** Renders `href` rows. Takes anchor props, so a router's link fits as is. */
+type LinkComponent = ComponentType<ComponentProps<"a"> & { href: string }>
+
+const LinkContext = createContext<LinkComponent | "a">("a")
+
+/** A click the browser handles itself, such as opening the link in a new tab. */
+function opensElsewhere(event: MouseEvent) {
+  return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
 }
 
 function itemKey(item: NavItem): string {
@@ -180,6 +205,7 @@ export function Sidebar({
   sections,
   newLabel,
   onNewClick,
+  linkComponent = "a",
   ariaLabel,
   className,
   panelClassName,
@@ -188,6 +214,11 @@ export function Sidebar({
   /** Adds an action row pinned to the bottom, such as "New project". */
   newLabel?: string
   onNewClick?: () => void
+  /**
+   * Renders rows that have an `href`, such as a router's `Link` for
+   * client-side navigation. Defaults to a plain `<a>`.
+   */
+  linkComponent?: LinkComponent | "a"
   ariaLabel?: string
   className?: string
   /**
@@ -230,80 +261,82 @@ export function Sidebar({
   }
 
   return (
-    <nav
-      aria-label={ariaLabel}
-      className={cn("flex h-full flex-col bg-sidebar text-sidebar-foreground", className)}
-    >
-      {/* `overflow-clip`, not `overflow-hidden`: focusing a button on the outgoing
-          panel would otherwise scroll it sideways and leave the panel offset. */}
-      <div className="relative min-h-0 flex-1 overflow-clip">
-        <AnimatePresence custom={direction} initial={false} mode="popLayout">
-          <motion.div
-            key={panelKey}
-            custom={direction}
-            variants={prefersReducedMotion ? undefined : PANEL_VARIANTS}
-            initial={prefersReducedMotion ? false : "enter"}
-            animate={prefersReducedMotion ? undefined : "center"}
-            exit={prefersReducedMotion ? undefined : "exit"}
-            transition={PANEL_TRANSITION}
-            className={cn(
-              "absolute inset-0 overflow-y-auto overscroll-contain px-2.5 pt-3 pb-8",
-              "[scrollbar-width:thin] [scrollbar-color:var(--sidebar-border)_transparent]",
-              SCROLL_MASK,
-              panelClassName
-            )}
-          >
-            <div ref={followHover} className="relative flex flex-col gap-5">
-              {/* The one moving indicator: a pill that glides to the row under
-                  the pointer or keyboard focus. The active row has its own
-                  fill, so the pill hides over it and labels never shift. */}
-              <div
-                aria-hidden
-                className={cn(
-                  "pointer-events-none absolute top-0 left-0 rounded-full bg-sidebar-foreground/[0.055] opacity-0",
-                  "transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:transition-[translate,width,height,opacity]"
-                )}
-              />
-              {current ? (
-                <div className="flex flex-col gap-2">
-                  <div data-sidebar-row="" className={cn(ROW_SHELL, ROW_IDLE, ICON_TONE)}>
-                    <Button variant="ghost" onClick={goBack} className={ROW_BUTTON}>
-                      <span className={ROW_CONTENT}>
-                        <ArrowLeft />
-                        <span className="truncate">{current.submenu.backLabel ?? "Back"}</span>
-                      </span>
-                    </Button>
+    <LinkContext.Provider value={linkComponent}>
+      <nav
+        aria-label={ariaLabel}
+        className={cn("flex h-full flex-col bg-sidebar text-sidebar-foreground", className)}
+      >
+        {/* `overflow-clip`, not `overflow-hidden`: focusing a button on the outgoing
+            panel would otherwise scroll it sideways and leave the panel offset. */}
+        <div className="relative min-h-0 flex-1 overflow-clip">
+          <AnimatePresence custom={direction} initial={false} mode="popLayout">
+            <motion.div
+              key={panelKey}
+              custom={direction}
+              variants={prefersReducedMotion ? undefined : PANEL_VARIANTS}
+              initial={prefersReducedMotion ? false : "enter"}
+              animate={prefersReducedMotion ? undefined : "center"}
+              exit={prefersReducedMotion ? undefined : "exit"}
+              transition={PANEL_TRANSITION}
+              className={cn(
+                "absolute inset-0 overflow-y-auto overscroll-contain px-2.5 pt-3 pb-8",
+                "[scrollbar-width:thin] [scrollbar-color:var(--sidebar-border)_transparent]",
+                SCROLL_MASK,
+                panelClassName
+              )}
+            >
+              <div ref={followHover} className="relative flex flex-col gap-5">
+                {/* The one moving indicator: a pill that glides to the row under
+                    the pointer or keyboard focus. The active row has its own
+                    fill, so the pill hides over it and labels never shift. */}
+                <div
+                  aria-hidden
+                  className={cn(
+                    "pointer-events-none absolute top-0 left-0 rounded-full bg-sidebar-foreground/[0.055] opacity-0",
+                    "transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:transition-[translate,width,height,opacity]"
+                  )}
+                />
+                {current ? (
+                  <div className="flex flex-col gap-2">
+                    <div data-sidebar-row="" className={cn(ROW_SHELL, ROW_IDLE, ICON_TONE)}>
+                      <Button variant="ghost" onClick={goBack} className={ROW_BUTTON}>
+                        <span className={ROW_CONTENT}>
+                          <ArrowLeft />
+                          <span className="truncate">{current.submenu.backLabel ?? "Back"}</span>
+                        </span>
+                      </Button>
+                    </div>
+                    {current.submenu.header}
+                    {current.submenu.label ? (
+                      // Sits on the sections below like their own headings, across the gap.
+                      <div className={cn(HEADING, "mt-3 -mb-5")}>{current.submenu.label}</div>
+                    ) : null}
                   </div>
-                  {current.submenu.header}
-                  {current.submenu.label ? (
-                    // Sits on the sections below like their own headings, across the gap.
-                    <div className={cn(HEADING, "mt-3 -mb-5")}>{current.submenu.label}</div>
-                  ) : null}
-                </div>
-              ) : null}
-              <NavSections onOpenSubmenu={openSubmenu} sections={panelSections} />
-            </div>
-          </motion.div>
-        </AnimatePresence>
-      </div>
-
-      {newLabel ? (
-        <div className={cn("px-2.5 pt-1 pb-2.5", panelClassName)}>
-          {/* The one raised surface: Charlotte's outline pill. */}
-          <Button
-            variant="outline"
-            fullWidth
-            onClick={onNewClick}
-            className="h-9 px-0 font-normal has-[>svg]:px-0"
-          >
-            <span className={ROW_CONTENT}>
-              <Plus className="text-muted-foreground" />
-              <span className="truncate">{newLabel}</span>
-            </span>
-          </Button>
+                ) : null}
+                <NavSections onOpenSubmenu={openSubmenu} sections={panelSections} />
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
-      ) : null}
-    </nav>
+
+        {newLabel ? (
+          <div className={cn("px-2.5 pt-1 pb-2.5", panelClassName)}>
+            {/* The one raised surface: Charlotte's outline pill. */}
+            <Button
+              variant="outline"
+              fullWidth
+              onClick={onNewClick}
+              className="h-9 px-0 font-normal has-[>svg]:px-0"
+            >
+              <span className={ROW_CONTENT}>
+                <Plus className="text-muted-foreground" />
+                <span className="truncate">{newLabel}</span>
+              </span>
+            </Button>
+          </div>
+        ) : null}
+      </nav>
+    </LinkContext.Provider>
   )
 }
 
@@ -399,6 +432,20 @@ function NavRow({
   // While its children are showing, the child carries the fill, not the parent.
   const active = open && children ? Boolean(item.active) : itemContainsActive(item)
   const muted = item.tone === "muted"
+  const Link = useContext(LinkContext)
+
+  const content = (
+    <span
+      className={cn(ROW_CONTENT, children && "pr-0", item.actions && ACTIONS_FADE)}
+      // The content ends 12px short of the actions' edge unless the chevron follows it.
+      style={{ "--fade-from": `max(0px, var(--actions-w, 0px) - ${children ? 0 : 12}px)` } as CSSProperties}
+    >
+      {Icon ? <Icon /> : null}
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+      {item.badge}
+      {item.submenu ? <ChevronRight className="size-3.5!" /> : null}
+    </span>
+  )
 
   return (
     <>
@@ -412,9 +459,12 @@ function NavRow({
           active ? ROW_ACTIVE : muted ? "text-muted-foreground hover:text-sidebar-foreground" : ROW_IDLE
         )}
       >
+        {/* A link row is the same ghost `Button` rendered as the link. */}
         <Button
           variant="ghost"
-          onClick={() => {
+          asChild={item.href !== undefined}
+          onClick={(event) => {
+            if (item.href !== undefined && opensElsewhere(event)) return
             item.onClick?.()
             if (item.submenu) onOpenSubmenu(itemKey(item))
             if (children && !open) setOpen(true)
@@ -423,16 +473,7 @@ function NavRow({
           aria-haspopup={item.submenu ? "menu" : undefined}
           className={ROW_BUTTON}
         >
-          <span
-            className={cn(ROW_CONTENT, children && "pr-0", item.actions && ACTIONS_FADE)}
-            // The content ends 12px short of the actions' edge unless the chevron follows it.
-            style={{ "--fade-from": `max(0px, var(--actions-w, 0px) - ${children ? 0 : 12}px)` } as CSSProperties}
-          >
-            {Icon ? <Icon /> : null}
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            {item.badge}
-            {item.submenu ? <ChevronRight className="size-3.5!" /> : null}
-          </span>
+          {item.href !== undefined ? <Link href={item.href}>{content}</Link> : content}
         </Button>
 
         {/* The trailing chevron toggles the children without navigating. */}
