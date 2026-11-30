@@ -1,0 +1,35 @@
+---
+title: Ambient Background
+description: A slowly drifting gradient background.
+---
+
+This component is in `@charlotte-ui/labs`, so it may change or go away.
+
+## Installation
+
+```bash
+bun add @charlotte-ui/labs framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import { AmbientBackground } from "@charlotte-ui/labs/ambient-background"
+```
+
+<ComponentPreview name="ambient-background" />
+
+It fills its nearest positioned ancestor and sits behind the content. Give that
+ancestor `relative isolate`. Its colors are fixed light tones and don't follow
+dark mode.
+
+## Props
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `debug` | `boolean` | `false` |
+| `className` | `string` | |
+
+`debug` outlines and labels each blob.

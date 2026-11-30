@@ -1,0 +1,44 @@
+---
+title: Select
+description: Select menu styled to sit alongside Input.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/select radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@charlotte-ui/select"
+```
+
+<ComponentPreview name="select" />
+
+The parts take the Radix Select props, so both controlled and uncontrolled use
+work. `SelectTrigger` fills its container's width. Set `aria-invalid` on it to
+show the error style.
+
+## Props
+
+### SelectTrigger
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `size` | `"default" \| "sm"` | `"default"` |
+
+### SelectContent
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `position` | `"popper" \| "item-aligned"` | `"popper"` |

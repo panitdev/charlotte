@@ -1,0 +1,39 @@
+---
+title: Action Row
+description: One row of a settings or navigation list.
+---
+
+This component is in `@charlotte-ui/labs`, so it may change or go away.
+
+## Installation
+
+```bash
+bun add @charlotte-ui/labs framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import { ActionRow, ActionRowGroup } from "@charlotte-ui/labs/action-row"
+```
+
+<ComponentPreview name="action-row" />
+
+`ActionRow` is a plain `<button>`, not a menu item, so it has no roving focus or
+type-ahead. Wrap a run of rows in `ActionRowGroup` to frame them.
+
+## Props
+
+`ActionRow` also accepts the props of a native `<button>`.
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `label` | `ReactNode` | required |
+| `icon` | `ReactNode` | |
+| `description` | `ReactNode` | |
+| `chevron` | `boolean` | |
+| `destructive` | `boolean` | `false` |
+| `iconClassName` | `string` | |
+| `onSelect` | `() => void` | |

@@ -1,0 +1,74 @@
+---
+title: Dialog
+description: Dialog that becomes a bottom drawer on small screens, and an alert dialog for confirmations.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/dialog framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@charlotte-ui/dialog"
+```
+
+<ComponentPreview name="dialog" />
+
+Below 640px wide, `Dialog` renders as a bottom drawer. The other parts are
+`DialogClose`, `DialogPortal` and `DialogOverlay`.
+
+## Alert dialog
+
+An alert dialog interrupts the user to confirm or cancel an action. It can't be
+dismissed by clicking outside and has no close button; Escape counts as cancel,
+and focus starts on the cancel button. On small screens it is a bottom sheet that
+can't be dragged away.
+
+The `AlertDialog` parts are exported from the same package.
+
+<ComponentPreview name="alert-dialog" />
+
+`AlertDialogAction` and `AlertDialogCancel` render a `Button`, so they take its
+props. The action closes the dialog as soon as it is clicked. To wait on async
+work, control `open`, call `event.preventDefault()` in `onClick` and set
+`loading` while the work runs.
+
+## Props
+
+These are in addition to the Radix Dialog props. All but `showCloseButton` apply
+only to the mobile drawer.
+
+### Dialog
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `dismissible` | `boolean` | `true` |
+| `shouldScaleBackground` | `boolean` | `false` |
+| `snapPoints` | `(string \| number)[]` | |
+| `direction` | `"top" \| "bottom" \| "left" \| "right"` | `"bottom"` |
+
+### DialogContent
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `showCloseButton` | `boolean` | `true` |
+| `drawerContentClassName` | `string` | |
+
+### DialogFooter
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `showCloseButton` | `boolean` | `false` |

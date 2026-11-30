@@ -1,0 +1,55 @@
+---
+title: Agent Run
+description: A timeline of an agent turn, with prose, thinking and tool calls on one line.
+---
+
+This component is in `@charlotte-ui/labs`, so it may change or go away.
+
+## Installation
+
+```bash
+bun add @charlotte-ui/labs framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import {
+  AgentMessage,
+  AgentRun,
+  AgentStep,
+  AgentThinking,
+} from "@charlotte-ui/labs/agent-run"
+```
+
+<ComponentPreview name="agent-run" />
+
+Drive the timeline from data with `items`, or compose `AgentMessage`,
+`AgentThinking` and `AgentStep` as children. Each item has a `kind` of
+`"message"`, `"thinking"` or `"tool"` and a stable `id`. A tool item also has a
+`name` and a `state`: `"pending"`, `"running"`, `"success"` or `"error"`.
+
+## Props
+
+### AgentRun
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `items` | `AgentRunItem[]` | |
+| `children` | `ReactNode` | |
+| `renderTool` | `(item) => AgentToolRender` | |
+| `renderMessage` | `(text, item) => ReactNode` | |
+| `renderThinking` | `(text, item) => ReactNode` | |
+| `onThinkingModeChange` | `(id, mode) => void` | |
+| `onToolOpenChange` | `(id, open) => void` | |
+| `revealOnMount` | `boolean` | `true` |
+| `streamReveal` | `boolean \| AgentRunStreamReveal` | |
+| `tail` | `ReactNode \| ((run) => ReactNode)` | |
+| `nodeSize` | `number` | `64` |
+| `lineWidth` | `number` | `2` |
+| `className` | `string` | |
+
+`items` takes precedence over `children`. Turn `revealOnMount` off when restoring
+a stored conversation, so rows already present don't animate in.

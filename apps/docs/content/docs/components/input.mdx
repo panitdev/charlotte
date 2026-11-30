@@ -1,0 +1,47 @@
+---
+title: Input
+description: Labelled text input with inline validation.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/input framer-motion lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import { Input } from "@charlotte-ui/input"
+```
+
+<ComponentPreview name="input" />
+
+`Input` is always controlled, and `onChange` receives the value rather than the
+event. The error from `validate` appears once the field has been blurred.
+
+## Props
+
+`Input` accepts only the props below.
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `id` | `string` | required |
+| `label` | `string` | required |
+| `value` | `string` | required |
+| `onChange` | `(value: string) => void` | required |
+| `type` | `HTMLInputTypeAttribute` | `"text"` |
+| `validate` | `(value: string) => string \| null` | |
+| `hint` | `string` | |
+| `icon` | `ReactNode` | |
+| `trailing` | `ReactNode` | |
+| `labelAction` | `ReactNode` | |
+| `name` | `string` | |
+| `placeholder` | `string` | |
+| `autoComplete` | `string` | |
+| `autoFocus` | `boolean` | |
+| `required` | `boolean` | |
+| `disabled` | `boolean` | |
+| `onKeyDown`, `onKeyUp`, `onFocus`, `onBlur` | event handlers | |

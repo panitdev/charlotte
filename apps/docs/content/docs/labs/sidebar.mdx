@@ -1,0 +1,53 @@
+---
+title: Sidebar
+description: Navigation sidebar with sections, expandable rows and sliding sub-menus.
+---
+
+This component is in `@charlotte-ui/labs`, so it may change or go away.
+
+## Installation
+
+```bash
+bun add @charlotte-ui/labs framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import { Sidebar, type SidebarSection } from "@charlotte-ui/labs/sidebar"
+```
+
+<ComponentPreview name="sidebar" />
+
+`Sidebar` fills its parent's height, so the parent needs a set height. You own
+which item is `active`.
+
+## Props
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `sections` | `SidebarSection[]` | required |
+| `newLabel` | `string` | |
+| `onNewClick` | `() => void` | |
+| `linkComponent` | component taking anchor props | `"a"` |
+| `ariaLabel` | `string` | |
+| `className` | `string` | |
+| `panelClassName` | `string` | |
+
+`newLabel` adds an action row pinned to the bottom.
+
+## Sections and items
+
+A section has `items` and optionally `label`, `separator`, `collapsible` and
+`defaultOpen`.
+
+An item has a `label` and can have:
+
+- `id`, to tell apart items with the same label
+- `icon`, `badge`, `actions` and `tone` (`"default"` or `"muted"`)
+- `active`, `href` and `onClick`
+- `children`, shown inline one level deep, with `defaultOpen`, or `open` and
+  `onOpenChange`
+- `submenu`, a panel that slides in and can nest to any depth

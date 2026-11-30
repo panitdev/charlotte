@@ -1,3 +1,26 @@
 {
-  "pages": ["index", "installation", "---Components---", "components/button"]
+  "pages": [
+    "index",
+    "installation",
+    "---Components---",
+    "components/button",
+    "components/card",
+    "components/dialog",
+    "components/dropdown-menu",
+    "components/input",
+    "components/label",
+    "components/select",
+    "components/switch",
+    "components/table",
+    "components/textarea",
+    "---Labs---",
+    "labs/action-row",
+    "labs/agent-run",
+    "labs/ambient-background",
+    "labs/collapsible",
+    "labs/command-drawer",
+    "labs/flow-dialog",
+    "labs/sidebar",
+    "labs/stream-text"
+  ]
 }

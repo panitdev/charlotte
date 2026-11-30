@@ -1,0 +1,41 @@
+---
+title: Stream Text
+description: Streamed text, paced and faded in a word at a time.
+---
+
+This component is in `@charlotte-ui/labs`, so it may change or go away.
+
+## Installation
+
+```bash
+bun add @charlotte-ui/labs framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import { StreamText } from "@charlotte-ui/labs/stream-text"
+```
+
+<ComponentPreview name="stream-text" />
+
+Append to `text` as it arrives. The display trails arrival slightly to even out
+the pace, and a large burst shows at once. Text present on mount isn't animated.
+`prefers-reduced-motion` shows every update immediately.
+
+To render the text yourself, such as through Markdown, use `useStreamText` for
+the pacing, and `streamWords` with `StreamFade` for the fade.
+
+## Props
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `text` | `string` | required |
+| `streaming` | `boolean` | |
+| `instant` | `boolean` | `false` |
+| `options` | `StreamTextOptions` | |
+| `className` | `string` | |
+
+Set `streaming` to `false` when the stream ends so the rest appears sooner.

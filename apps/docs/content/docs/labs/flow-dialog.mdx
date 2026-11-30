@@ -1,0 +1,63 @@
+---
+title: Flow Dialog
+description: A dialog that shows one view at a time and animates between them.
+---
+
+This component is in `@charlotte-ui/labs`, so it may change or go away.
+
+## Installation
+
+```bash
+bun add @charlotte-ui/labs framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import {
+  FlowDialog,
+  FlowDialogBack,
+  FlowDialogHeading,
+} from "@charlotte-ui/labs/flow-dialog"
+```
+
+<ComponentPreview name="flow-dialog" />
+
+`FlowDialog` holds no navigation state. Render the current view as `children` and
+change `view` when it changes; the dialog crossfades and resizes to fit. Below
+640px wide it is a bottom drawer, like [Dialog](../components/dialog.mdx).
+
+`FlowDialogCrossFade` and `FlowDialogHeight` are also exported for use on their
+own.
+
+## Props
+
+### FlowDialog
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `open` | `boolean` | required |
+| `view` | `string` | required |
+| `title` | `string` | required |
+| `onOpenChange` | `(open: boolean) => void` | |
+| `dismissible` | `boolean` | `true` |
+| `className` | `string` | |
+| `contentClassName` | `string` | |
+
+`title` is read by screen readers only.
+
+### FlowDialogHeading
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `title` | `ReactNode` | required |
+| `description` | `ReactNode` | |
+| `mark` | `ReactNode` | |
+| `className` | `string` | |
+
+### FlowDialogBack
+
+`FlowDialogBack` accepts the props of a native `<button>`. Its label defaults to
+`"Back"`.

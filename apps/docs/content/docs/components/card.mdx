@@ -1,0 +1,33 @@
+---
+title: Card
+description: Card surface with header, content and footer parts.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/card
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@charlotte-ui/card"
+```
+
+<ComponentPreview name="card" />
+
+## Parts
+
+Every part is a `<div>` and accepts its props. `CardAction` sits in the top
+corner of `CardHeader`, beside the title and description.

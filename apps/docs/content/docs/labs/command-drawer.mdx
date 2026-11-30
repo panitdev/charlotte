@@ -1,0 +1,59 @@
+---
+title: Command Drawer
+description: A bottom drawer menu with nested levels.
+---
+
+This component is in `@charlotte-ui/labs`, so it may change or go away.
+
+## Installation
+
+```bash
+bun add @charlotte-ui/labs framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import {
+  CommandDrawer,
+  CommandDrawerContent,
+  CommandDrawerGroup,
+  CommandDrawerItem,
+  CommandDrawerNest,
+  CommandDrawerTrigger,
+} from "@charlotte-ui/labs/command-drawer"
+```
+
+<ComponentPreview name="command-drawer" />
+
+`CommandDrawerNest` shows a row that opens its children as another level. Nests
+can go to any depth. A controlled drawer starts at the root level each time it
+opens. A nest is identified by its `label`, so labels at the same level must be
+unique.
+
+## Props
+
+`CommandDrawer` accepts the props of vaul's `Drawer.Root`. `CommandDrawerItem`
+takes the props of [Action Row](./action-row.mdx).
+
+### CommandDrawerContent
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `title` | `string` | |
+| `description` | `string` | `"Navigation menu"` |
+| `maxHeight` | `number` | `420` |
+| `className` | `string` | |
+
+`description` is read by screen readers only.
+
+### CommandDrawerNest
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `label` | `string` | required |
+| `icon` | `ReactNode` | |
+| `description` | `string` | |
+| `iconClassName` | `string` | |

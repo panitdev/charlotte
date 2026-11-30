@@ -1,0 +1,67 @@
+---
+title: Dropdown Menu
+description: Animated dropdown menu.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/dropdown-menu framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@charlotte-ui/dropdown-menu"
+```
+
+<ComponentPreview name="dropdown-menu" />
+
+## Sub-menus
+
+A sub-menu doesn't fly out beside the menu. Selecting its trigger replaces the
+panel in place, and a back row, `Escape` or `ArrowLeft` returns one level.
+Selecting an item in a nested panel also goes back.
+
+The menu only finds a `DropdownMenuSub` written directly inside
+`DropdownMenuContent`, including in a group, fragment or `.map()`. One returned
+by your own component opens as a side panel instead. Give sub-menus rendered from
+an array a `key`.
+
+## Trigger
+
+`DropdownMenuTrigger` looks like a `Button` and takes its `variant` and `size`.
+With `asChild`, it passes through to your element unstyled.
+
+## Props
+
+These are in addition to the Radix Dropdown Menu props.
+
+### DropdownMenu
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `expandTriggerToMenuWidth` | `boolean` | `false` |
+
+### DropdownMenuTrigger
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `variant` | `ButtonProps["variant"]` | `"outline"` |
+| `size` | `ButtonProps["size"]` | `"default"` |
+
+### DropdownMenuContent
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `backOnSelect` | `boolean` | `true` |
+| `backTrigger` | `(props: { label, back, position }) => ReactNode` | |
+| `backTriggerPosition` | `"top" \| "bottom" \| "auto"` | `"auto"` |
+| `panelClassName` | `string` | |

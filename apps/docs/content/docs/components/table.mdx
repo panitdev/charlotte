@@ -1,0 +1,81 @@
+---
+title: Table
+description: Data table parts with sortable headers.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/table lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@charlotte-ui/table"
+```
+
+<ComponentPreview name="table" />
+
+`Table` doesn't sort the data. `TableHead` shows the sort state and calls
+`onSort`; you order the rows.
+
+The other parts are `TableFooter`, `TableCaption`, `TableRowActions` (controls
+revealed on row hover or focus), `TableEmpty` and `TableLoading`. Set
+`data-state="selected"` on a `TableRow` to mark it selected.
+
+## Props
+
+### Table
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `variant` | `"framed" \| "plain"` | `"framed"` |
+| `density` | `"compact" \| "default" \| "comfortable"` | `"default"` |
+| `stickyHeader` | `boolean` | `false` |
+| `containerClassName` | `string` | |
+
+A sticky header needs a scroll container with a limited height, such as
+`containerClassName="max-h-96"`.
+
+### TableHead
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `align` | `"start" \| "center" \| "end"` | `"start"` |
+| `sortDirection` | `"asc" \| "desc" \| false` | |
+| `onSort` | `(event: MouseEvent) => void` | |
+
+Passing `sortDirection` or `onSort` makes the header a sort button.
+
+### TableCell
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `align` | `"start" \| "center" \| "end"` | `"start"` |
+
+### TableEmpty
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `colSpan` | `number` | required |
+| `title` | `ReactNode` | `"Nothing here yet"` |
+| `icon` | `ReactNode` | |
+| `description` | `ReactNode` | |
+| `action` | `ReactNode` | |
+
+### TableLoading
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `columns` | `number` | required |
+| `rows` | `number` | `3` |

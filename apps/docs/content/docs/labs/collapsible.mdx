@@ -1,0 +1,41 @@
+---
+title: Collapsible
+description: Outlined disclosure surface with controlled and uncontrolled open state.
+---
+
+This component is in `@charlotte-ui/labs`, so it may change or go away.
+
+## Installation
+
+```bash
+bun add @charlotte-ui/labs framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@charlotte-ui/labs/collapsible"
+```
+
+<ComponentPreview name="collapsible" />
+
+`prefers-reduced-motion` turns off the content animation. Use `asChild` on the
+trigger or content to supply your own element.
+
+## Props
+
+The parts also accept the Radix Collapsible props.
+
+### CollapsibleTrigger
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `fullWidth` | `boolean` | `false` |
+
+`fullWidth` puts the label and chevron at opposite ends.

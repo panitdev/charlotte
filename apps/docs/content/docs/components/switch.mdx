@@ -1,0 +1,33 @@
+---
+title: Switch
+description: Toggle switch with a Liquid Glass thumb.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/switch framer-motion radix-ui
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import { Switch } from "@charlotte-ui/switch"
+```
+
+<ComponentPreview name="switch" />
+
+Pressing the thumb turns it into a glass lens that follows a drag or fling.
+`prefers-reduced-motion` turns off the lens and the animation.
+
+## Props
+
+`Switch` also accepts the props of the Radix Switch.
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `size` | `"default" \| "sm"` | `"default"` |
+| `checkedIcon` | `ReactNode` | |
+| `uncheckedIcon` | `ReactNode` | |

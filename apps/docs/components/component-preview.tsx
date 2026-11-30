@@ -4,15 +4,51 @@ import path from "node:path"
 import { ServerCodeBlock } from "fumadocs-ui/components/codeblock.rsc"
 import { Tab, Tabs } from "fumadocs-ui/components/tabs"
 
+import ActionRowDemo from "./demos/action-row"
+import AgentRunDemo from "./demos/agent-run"
+import AlertDialogDemo from "./demos/alert-dialog"
+import AmbientBackgroundDemo from "./demos/ambient-background"
 import ButtonLoading from "./demos/button-loading"
 import ButtonSizes from "./demos/button-sizes"
 import ButtonVariants from "./demos/button-variants"
+import CardDemo from "./demos/card"
+import CollapsibleDemo from "./demos/collapsible"
+import CommandDrawerDemo from "./demos/command-drawer"
+import DialogDemo from "./demos/dialog"
+import DropdownMenuDemo from "./demos/dropdown-menu"
+import FlowDialogDemo from "./demos/flow-dialog"
+import InputDemo from "./demos/input"
+import LabelDemo from "./demos/label"
+import SelectDemo from "./demos/select"
+import SidebarDemo from "./demos/sidebar"
+import StreamTextDemo from "./demos/stream-text"
+import SwitchDemo from "./demos/switch"
+import TableDemo from "./demos/table"
+import TextareaDemo from "./demos/textarea"
 
 /** Keys are file names in `./demos`: the preview and the code share one file. */
 const demos = {
   "button-loading": ButtonLoading,
   "button-sizes": ButtonSizes,
   "button-variants": ButtonVariants,
+  "card": CardDemo,
+  "dialog": DialogDemo,
+  "alert-dialog": AlertDialogDemo,
+  "dropdown-menu": DropdownMenuDemo,
+  "input": InputDemo,
+  "label": LabelDemo,
+  "select": SelectDemo,
+  "switch": SwitchDemo,
+  "table": TableDemo,
+  "textarea": TextareaDemo,
+  "action-row": ActionRowDemo,
+  "agent-run": AgentRunDemo,
+  "ambient-background": AmbientBackgroundDemo,
+  "collapsible": CollapsibleDemo,
+  "command-drawer": CommandDrawerDemo,
+  "flow-dialog": FlowDialogDemo,
+  "sidebar": SidebarDemo,
+  "stream-text": StreamTextDemo,
 }
 
 export async function ComponentPreview({ name }: { name: keyof typeof demos }) {
