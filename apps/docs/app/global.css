@@ -1,0 +1,17 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+/* Charlotte's tokens, read from source. After the Fumadocs imports so its base
+   styles apply on top, as they would in an app that uses the library. */
+@import "../../../packages/theme/theme.css";
+/* A plain directory: globbing for each src folder missed their classes. */
+@source "../../../packages";
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}

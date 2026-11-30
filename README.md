@@ -56,7 +56,17 @@ bun install
 bun run dev        # Storybook on :6006, reads package sources directly
 bun run build      # tsc -b into each package's dist/
 bun run typecheck
+bun run docs:dev   # docs site, reads package sources directly
+bun run docs:build # static export into apps/docs/out
 ```
+
+## Docs site
+
+`apps/docs` is deployed to Cloudflare Workers by `.github/workflows/docs.yml`:
+pull requests build it, and pushes to main deploy it. Deploying needs the
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. The
+`charlotte.panit.dev` custom domain is not configured in this repository: attach
+it to the `charlotte-docs` Worker in Cloudflare after the first deploy.
 
 ## Release
 

@@ -1,0 +1,55 @@
+---
+title: Button
+description: Button with a Liquid Glass press lens and a loading state.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/button framer-motion radix-ui lucide-react
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import { Button } from "@charlotte-ui/button"
+```
+
+## Variants
+
+<ComponentPreview name="button-variants" />
+
+## Sizes
+
+Give icon-only buttons an `aria-label`. The icon sizes are `icon-xs`, `icon-sm`,
+`icon` and `icon-lg`.
+
+<ComponentPreview name="button-sizes" />
+
+## Loading
+
+`animateWidth` animates the change in width as the loading state toggles.
+
+<ComponentPreview name="button-loading" />
+
+## Press feedback
+
+Pressing a button blooms a glass lens past its edges. Holding and dragging leans
+the lens toward the pointer, and releasing outside cancels the click. `link`
+buttons and `asChild` skip the lens, and `prefers-reduced-motion` turns it off.
+
+## Props
+
+`Button` also accepts the props of a native `<button>`.
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `variant` | `"default" \| "destructive" \| "outline" \| "secondary" \| "ghost" \| "link"` | `"default"` |
+| `size` | `"default" \| "xs" \| "sm" \| "lg" \| "icon" \| "icon-xs" \| "icon-sm" \| "icon-lg"` | `"default"` |
+| `fullWidth` | `boolean` | |
+| `asChild` | `boolean` | `false` |
+| `loading` | `boolean` | `false` |
+| `loadingText` | `ReactNode` | |
+| `animateWidth` | `boolean` | `false` |

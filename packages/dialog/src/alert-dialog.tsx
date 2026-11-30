@@ -6,7 +6,7 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 import { Button } from "@charlotte-ui/button"
 import { cn } from "@charlotte-ui/utils"
 
-import { SquircleFallback } from "./squircle.js"
+import { SquircleFallback } from "./squircle.tsx"
 
 // ─── Parts ────────────────────────────────────────────────────────────────────
 

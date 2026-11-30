@@ -5,7 +5,7 @@ import { animate, motion, useMotionTemplate, useMotionValue } from "framer-motio
 import { ChevronLeft } from "lucide-react"
 import { Drawer } from "vaul"
 
-import { ActionRow, ActionRowGroup, type ActionRowProps } from "./action-row.js"
+import { ActionRow, ActionRowGroup, type ActionRowProps } from "./action-row.tsx"
 import { cn } from "@charlotte-ui/utils"
 
 // ─── NestContext ──────────────────────────────────────────────────────────

@@ -5,3 +5,8 @@ storybook-static/
 .DS_Store
 .env*
 npm-debug.log*
+.next/
+out/
+.source/
+.wrangler/
+next-env.d.ts

@@ -7,7 +7,7 @@ import { XIcon } from "lucide-react"
 
 import { cn } from "@charlotte-ui/utils"
 
-import { SquircleFallback, squircleClassName } from "./squircle.js"
+import { SquircleFallback, squircleClassName } from "./squircle.tsx"
 
 // ─── Mobile detection ─────────────────────────────────────────────────────────
 
@@ -381,4 +381,4 @@ export {
   DialogTrigger,
 }
 
-export * from "./alert-dialog.js"
+export * from "./alert-dialog.tsx"

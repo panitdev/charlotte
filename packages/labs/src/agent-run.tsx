@@ -19,7 +19,7 @@ import {
   StreamText,
   useStreamText,
   type StreamTextOptions,
-} from "./stream-text.js"
+} from "./stream-text.tsx"
 
 /**
  * Agent conversation timeline.

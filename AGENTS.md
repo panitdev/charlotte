@@ -9,7 +9,12 @@ component under `@charlotte-ui`, built from `packages/*/src` with `tsc -b`.
   `@charlotte-ui/labs/<file>`.
 - Packages import each other by package name (`@charlotte-ui/utils`), and the
   importing package lists it in `dependencies` and in its tsconfig
-  `references`. Relative imports inside a package use a `.js` extension.
+  `references`. Relative imports inside a package use the source file's `.ts` or
+  `.tsx` extension; `tsc` rewrites it to `.js` in `dist/`
+  (`rewriteRelativeImportExtensions`).
+- `apps/docs` is the site at charlotte.panit.dev (Fumadocs, static export to
+  Cloudflare Workers). It reads package sources directly and is never published
+  to npm. Demos live in `apps/docs/components/demos`.
 - Packages are versioned independently; bumping a version on main publishes it.
 - A new package must also be added to `tsconfig.build.json` and to the publish
   order in `.github/workflows/publish.yml`.
