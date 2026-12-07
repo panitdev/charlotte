@@ -5,6 +5,7 @@
     "---Components---",
     "components/button",
     "components/card",
+    "components/checkbox",
     "components/dialog",
     "components/dropdown-menu",
     "components/input",

@@ -50,7 +50,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for name in utils theme button input label textarea select switch card table dropdown-menu dialog labs; do
+          for name in utils theme button input label textarea select switch checkbox card table dropdown-menu dialog labs; do
             dir="packages/$name"
             PKG=$(node -p "require('./$dir/package.json').name")
             VERSION=$(node -p "require('./$dir/package.json').version")

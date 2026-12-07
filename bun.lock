@@ -74,6 +74,19 @@
         "react-dom": "^19.0.0",
       },
     },
+    "packages/checkbox": {
+      "name": "@charlotte-ui/checkbox",
+      "version": "0.1.0",
+      "dependencies": {
+        "@charlotte-ui/utils": "^0.1.0",
+      },
+      "peerDependencies": {
+        "framer-motion": "^12.23.12",
+        "radix-ui": "^1.4.3",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+      },
+    },
     "packages/dialog": {
       "name": "@charlotte-ui/dialog",
       "version": "0.1.0",
@@ -258,6 +271,8 @@
     "@charlotte-ui/button": ["@charlotte-ui/button@workspace:packages/button"],
 
     "@charlotte-ui/card": ["@charlotte-ui/card@workspace:packages/card"],
+
+    "@charlotte-ui/checkbox": ["@charlotte-ui/checkbox@workspace:packages/checkbox"],
 
     "@charlotte-ui/dialog": ["@charlotte-ui/dialog@workspace:packages/dialog"],
 

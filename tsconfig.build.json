@@ -23,6 +23,9 @@
       "path": "packages/switch"
     },
     {
+      "path": "packages/checkbox"
+    },
+    {
       "path": "packages/card"
     },
     {

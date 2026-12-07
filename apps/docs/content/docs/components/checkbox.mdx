@@ -1,0 +1,33 @@
+---
+title: Checkbox
+description: Checkbox with a Liquid Glass press.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/checkbox framer-motion radix-ui
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import { Checkbox } from "@charlotte-ui/checkbox"
+```
+
+<ComponentPreview name="checkbox" />
+
+Pressing the box blooms a round glass lens over it that leans towards a drag. When it
+is checked the fill pops out from the centre and the mark draws itself in.
+Set `checked` to `"indeterminate"` to show a dash.
+`prefers-reduced-motion` turns off the lens and the animation.
+
+## Props
+
+`Checkbox` also accepts the props of the Radix Checkbox.
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `size` | `"default" \| "sm"` | `"default"` |

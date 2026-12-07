@@ -12,6 +12,7 @@ import ButtonLoading from "./demos/button-loading"
 import ButtonSizes from "./demos/button-sizes"
 import ButtonVariants from "./demos/button-variants"
 import CardDemo from "./demos/card"
+import CheckboxDemo from "./demos/checkbox"
 import CollapsibleDemo from "./demos/collapsible"
 import CommandDrawerDemo from "./demos/command-drawer"
 import DialogDemo from "./demos/dialog"
@@ -32,6 +33,7 @@ const demos = {
   "button-sizes": ButtonSizes,
   "button-variants": ButtonVariants,
   "card": CardDemo,
+  "checkbox": CheckboxDemo,
   "dialog": DialogDemo,
   "alert-dialog": AlertDialogDemo,
   "dropdown-menu": DropdownMenuDemo,
