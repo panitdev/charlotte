@@ -1,6 +1,6 @@
 {
   "name": "@charlotte-ui/dialog",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Dialog that becomes a bottom drawer on small screens, and an alert dialog for confirmations.",
   "repository": {
     "type": "git",

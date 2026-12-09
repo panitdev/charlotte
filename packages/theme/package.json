@@ -1,6 +1,6 @@
 {
   "name": "@charlotte-ui/theme",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Design tokens and base styles for Charlotte UI on Tailwind CSS v4.",
   "repository": {
     "type": "git",

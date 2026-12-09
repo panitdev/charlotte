@@ -50,7 +50,7 @@
     },
     "packages/button": {
       "name": "@charlotte-ui/button",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@charlotte-ui/utils": "^0.1.0",
         "class-variance-authority": "^0.7.1",
@@ -89,7 +89,7 @@
     },
     "packages/dialog": {
       "name": "@charlotte-ui/dialog",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@charlotte-ui/button": "^0.1.0",
         "@charlotte-ui/utils": "^0.1.0",
@@ -144,7 +144,7 @@
     },
     "packages/labs": {
       "name": "@charlotte-ui/labs",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@charlotte-ui/button": "^0.1.0",
         "@charlotte-ui/dialog": "^0.1.0",
@@ -152,6 +152,7 @@
         "vaul": "^1.1.2",
       },
       "peerDependencies": {
+        "@charlotte-ui/theme": "^0.1.1",
         "framer-motion": "^12.23.12",
         "lucide-react": ">=0.487.0",
         "radix-ui": "^1.4.3",
@@ -161,7 +162,7 @@
     },
     "packages/select": {
       "name": "@charlotte-ui/select",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@charlotte-ui/utils": "^0.1.0",
       },
@@ -210,7 +211,7 @@
     },
     "packages/theme": {
       "name": "@charlotte-ui/theme",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "tw-animate-css": "^1.3.6",
       },
