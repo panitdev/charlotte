@@ -10,7 +10,8 @@ const meta: Meta<typeof Sidebar> = {
   tags: ["autodocs"],
   decorators: [
     (Story) => (
-      <div className="h-[560px] w-[268px] border-r border-sidebar-border bg-sidebar">
+      // `w-fit` with `--sidebar-width`, so a collapsed sidebar narrows its column.
+      <div className="h-[560px] w-fit border-r border-sidebar-border bg-sidebar [--sidebar-width:268px]">
         <Story />
       </div>
     ),
@@ -167,6 +168,49 @@ export const Links: StoryObj<typeof Sidebar> = {
                 },
               }),
             ],
+          },
+        ]}
+      />
+    )
+  },
+}
+
+// ─── Collapsible ──────────────────────────────────────────────────────────
+
+// Collapses to an icon rail. Rows without an icon, such as threads, are hidden
+// there; "Projects" expands the sidebar and opens its children.
+export const Collapsible: StoryObj<typeof Sidebar> = {
+  render: () => {
+    const [active, setActive] = React.useState("models")
+
+    const row = (key: string, label: string, extra: Partial<SidebarItem> = {}): SidebarItem => ({
+      id: key,
+      label,
+      active: active === key,
+      onClick: () => setActive(key),
+      ...extra,
+    })
+
+    return (
+      <Sidebar
+        collapsible
+        newLabel="New project"
+        onNewClick={() => {}}
+        sections={[
+          {
+            items: [
+              row("models", "Models", { icon: Cpu }),
+              row("credentials", "Credentials", { icon: KeyRound }),
+              row("environments", "Environments", { icon: Layers }),
+              row("project:web", "Website", {
+                icon: Folder,
+                children: [row("thread:1", "Fix the login redirect"), row("thread:2", "Landing page copy")],
+              }),
+            ],
+          },
+          {
+            label: "Threads",
+            items: [row("thread:3", "Untitled thread"), row("thread:4", "Draft release notes")],
           },
         ]}
       />

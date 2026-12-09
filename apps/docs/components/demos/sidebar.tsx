@@ -47,10 +47,11 @@ export default function SidebarDemo() {
     },
   ]
 
-  // The sidebar fills its parent's height, so give the parent one.
+  // The sidebar fills its parent's height, so give the parent one. A `w-fit`
+  // parent with `--sidebar-width` lets the collapsed rail narrow it.
   return (
-    <div className="h-96 w-64 overflow-hidden rounded-xl border">
-      <Sidebar sections={sections} newLabel="New project" ariaLabel="Example" />
+    <div className="h-96 w-fit overflow-hidden rounded-xl border [--sidebar-width:16rem]">
+      <Sidebar sections={sections} newLabel="New project" collapsible ariaLabel="Example" />
     </div>
   )
 }

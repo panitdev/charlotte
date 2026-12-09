@@ -10,7 +10,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react"
-import { ArrowLeft, ChevronDown, ChevronRight, Plus } from "lucide-react"
+import { ArrowLeft, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 
 import { Button } from "@charlotte-ui/button"
@@ -152,6 +152,20 @@ type LinkComponent = ComponentType<ComponentProps<"a"> & { href: string }>
 
 const LinkContext = createContext<LinkComponent | "a">("a")
 
+/**
+ * Whether the sidebar is collapsed to its icon rail, and how a row expands it
+ * again when it has more to show than an icon.
+ */
+const RailContext = createContext<{ collapsed: boolean; expand: () => void }>({
+  collapsed: false,
+  expand: () => {},
+})
+
+/** A rail shows only rows with an icon; the rest have nothing to show there. */
+function railItems(items: NavItem[]) {
+  return items.filter((item) => item.icon)
+}
+
 /** A click the browser handles itself, such as opening the link in a new tab. */
 function opensElsewhere(event: MouseEvent) {
   return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
@@ -201,11 +215,24 @@ function Collapse({ children }: { children: ReactNode }) {
   return <motion.div {...(reduced ? {} : COLLAPSE)}>{children}</motion.div>
 }
 
+/**
+ * Navigation sidebar. It fills its parent's height and, while expanded, the
+ * width set by `--sidebar-width` (100% of its parent by default).
+ *
+ * Collapsed, it narrows to a rail of icons: headings, inline children, actions
+ * and rows without an icon are hidden, and each label moves to the row's
+ * accessible name and tooltip. A row that has children or a sub-menu expands
+ * the sidebar when clicked, then opens as usual.
+ */
 export function Sidebar({
   sections,
   newLabel,
   onNewClick,
   linkComponent = "a",
+  collapsible = false,
+  collapsed: collapsedProp,
+  defaultCollapsed = false,
+  onCollapsedChange,
   ariaLabel,
   className,
   panelClassName,
@@ -219,6 +246,13 @@ export function Sidebar({
    * client-side navigation. Defaults to a plain `<a>`.
    */
   linkComponent?: LinkComponent | "a"
+  /** Adds a row pinned to the bottom that collapses and expands the sidebar. */
+  collapsible?: boolean
+  /** Controlled collapsed state, with `onCollapsedChange`. Works without `collapsible`. */
+  collapsed?: boolean
+  /** Uncontrolled initial collapsed state. Defaults to expanded. */
+  defaultCollapsed?: boolean
+  onCollapsedChange?: (collapsed: boolean) => void
   ariaLabel?: string
   className?: string
   /**
@@ -228,6 +262,7 @@ export function Sidebar({
   panelClassName?: string
 }) {
   const prefersReducedMotion = useReducedMotion()
+  const [collapsed, setCollapsed] = useDisclosure(collapsedProp, defaultCollapsed, onCollapsedChange)
   const [{ path, direction }, setPanel] = useState<{ path: string[]; direction: 1 | -1 }>({
     path: [],
     direction: 1,
@@ -262,80 +297,119 @@ export function Sidebar({
 
   return (
     <LinkContext.Provider value={linkComponent}>
-      <nav
-        aria-label={ariaLabel}
-        className={cn("flex h-full flex-col bg-sidebar text-sidebar-foreground", className)}
-      >
-        {/* `overflow-clip`, not `overflow-hidden`: focusing a button on the outgoing
-            panel would otherwise scroll it sideways and leave the panel offset. */}
-        <div className="relative min-h-0 flex-1 overflow-clip">
-          <AnimatePresence custom={direction} initial={false} mode="popLayout">
-            <motion.div
-              key={panelKey}
-              custom={direction}
-              variants={prefersReducedMotion ? undefined : PANEL_VARIANTS}
-              initial={prefersReducedMotion ? false : "enter"}
-              animate={prefersReducedMotion ? undefined : "center"}
-              exit={prefersReducedMotion ? undefined : "exit"}
-              transition={PANEL_TRANSITION}
-              className={cn(
-                "absolute inset-0 overflow-y-auto overscroll-contain px-2.5 pt-3 pb-8",
-                "[scrollbar-width:thin] [scrollbar-color:var(--sidebar-border)_transparent]",
-                SCROLL_MASK,
-                panelClassName
-              )}
-            >
-              <div ref={followHover} className="relative flex flex-col gap-5">
-                {/* The one moving indicator: a pill that glides to the row under
-                    the pointer or keyboard focus. The active row has its own
-                    fill, so the pill hides over it and labels never shift. */}
-                <div
-                  aria-hidden
-                  className={cn(
-                    "pointer-events-none absolute top-0 left-0 rounded-full bg-sidebar-foreground/[0.055] opacity-0",
-                    "transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:transition-[translate,width,height,opacity]"
-                  )}
-                />
-                {current ? (
-                  <div className="flex flex-col gap-2">
-                    <div data-sidebar-row="" className={cn(ROW_SHELL, ROW_IDLE, ICON_TONE)}>
-                      <Button variant="ghost" onClick={goBack} className={ROW_BUTTON}>
-                        <span className={ROW_CONTENT}>
-                          <ArrowLeft />
-                          <span className="truncate">{current.submenu.backLabel ?? "Back"}</span>
-                        </span>
-                      </Button>
+      <RailContext.Provider value={{ collapsed, expand: () => setCollapsed(false) }}>
+        <nav
+          aria-label={ariaLabel}
+          data-collapsed={collapsed}
+          className={cn(
+            "flex h-full flex-col bg-sidebar text-sidebar-foreground",
+            // 60px puts the rail's icons on its centre line: 10px panel inset + 12px row padding + 8px.
+            collapsed ? "w-15" : "w-(--sidebar-width,100%)",
+            "transition-[width] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+            className
+          )}
+        >
+          {/* `overflow-clip`, not `overflow-hidden`: focusing a button on the outgoing
+              panel would otherwise scroll it sideways and leave the panel offset. */}
+          <div className="relative min-h-0 flex-1 overflow-clip">
+            <AnimatePresence custom={direction} initial={false} mode="popLayout">
+              <motion.div
+                key={panelKey}
+                custom={direction}
+                variants={prefersReducedMotion ? undefined : PANEL_VARIANTS}
+                initial={prefersReducedMotion ? false : "enter"}
+                animate={prefersReducedMotion ? undefined : "center"}
+                exit={prefersReducedMotion ? undefined : "exit"}
+                transition={PANEL_TRANSITION}
+                className={cn(
+                  "absolute inset-0 overflow-y-auto overscroll-contain px-2.5 pt-3 pb-8",
+                  "[scrollbar-width:thin] [scrollbar-color:var(--sidebar-border)_transparent]",
+                  SCROLL_MASK,
+                  panelClassName
+                )}
+              >
+                <div ref={followHover} className="relative flex flex-col gap-5">
+                  {/* The one moving indicator: a pill that glides to the row under
+                      the pointer or keyboard focus. The active row has its own
+                      fill, so the pill hides over it and labels never shift. */}
+                  <div
+                    aria-hidden
+                    className={cn(
+                      "pointer-events-none absolute top-0 left-0 rounded-full bg-sidebar-foreground/[0.055] opacity-0",
+                      "transition-opacity duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:transition-[translate,width,height,opacity]"
+                    )}
+                  />
+                  {current ? (
+                    <div className="flex flex-col gap-2">
+                      <div data-sidebar-row="" className={cn(ROW_SHELL, ROW_IDLE, ICON_TONE)}>
+                        <Button
+                          variant="ghost"
+                          onClick={goBack}
+                          aria-label={collapsed ? (current.submenu.backLabel ?? "Back") : undefined}
+                          title={collapsed ? (current.submenu.backLabel ?? "Back") : undefined}
+                          className={ROW_BUTTON}
+                        >
+                          <span className={ROW_CONTENT}>
+                            <ArrowLeft />
+                            {collapsed ? null : (
+                              <span className="truncate">{current.submenu.backLabel ?? "Back"}</span>
+                            )}
+                          </span>
+                        </Button>
+                      </div>
+                      {collapsed ? null : current.submenu.header}
+                      {current.submenu.label && !collapsed ? (
+                        // Sits on the sections below like their own headings, across the gap.
+                        <div className={cn(HEADING, "mt-3 -mb-5")}>{current.submenu.label}</div>
+                      ) : null}
                     </div>
-                    {current.submenu.header}
-                    {current.submenu.label ? (
-                      // Sits on the sections below like their own headings, across the gap.
-                      <div className={cn(HEADING, "mt-3 -mb-5")}>{current.submenu.label}</div>
-                    ) : null}
-                  </div>
-                ) : null}
-                <NavSections onOpenSubmenu={openSubmenu} sections={panelSections} />
-              </div>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-
-        {newLabel ? (
-          <div className={cn("px-2.5 pt-1 pb-2.5", panelClassName)}>
-            {/* The one raised surface: Charlotte's outline pill. */}
-            <Button
-              variant="outline"
-              fullWidth
-              onClick={onNewClick}
-              className="h-9 px-0 font-normal has-[>svg]:px-0"
-            >
-              <span className={ROW_CONTENT}>
-                <Plus className="text-muted-foreground" />
-                <span className="truncate">{newLabel}</span>
-              </span>
-            </Button>
+                  ) : null}
+                  <NavSections onOpenSubmenu={openSubmenu} sections={panelSections} />
+                </div>
+              </motion.div>
+            </AnimatePresence>
           </div>
-        ) : null}
-      </nav>
+
+          {newLabel || collapsible ? (
+            <div className={cn("flex flex-col gap-1 px-2.5 pt-1 pb-2.5", panelClassName)}>
+              {newLabel ? (
+                // The one raised surface: Charlotte's outline pill.
+                <Button
+                  variant="outline"
+                  fullWidth
+                  onClick={onNewClick}
+                  aria-label={collapsed ? newLabel : undefined}
+                  title={collapsed ? newLabel : undefined}
+                  className="h-9 px-0 font-normal has-[>svg]:px-0"
+                >
+                  <span className={ROW_CONTENT}>
+                    <Plus className="text-muted-foreground" />
+                    {collapsed ? null : <span className="truncate">{newLabel}</span>}
+                  </span>
+                </Button>
+              ) : null}
+              {collapsible ? (
+                // Outside the gliding pill's area, so it carries its own hover fill.
+                <div className={cn(ROW_SHELL, ROW_IDLE, ICON_TONE, "hover:bg-sidebar-foreground/[0.055]")}>
+                  <Button
+                    variant="ghost"
+                    onClick={() => setCollapsed(!collapsed)}
+                    aria-expanded={!collapsed}
+                    aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+                    title={collapsed ? "Expand sidebar" : undefined}
+                    className={ROW_BUTTON}
+                  >
+                    <span className={ROW_CONTENT}>
+                      {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+                      {collapsed ? null : <span className="truncate">Collapse</span>}
+                    </span>
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </nav>
+      </RailContext.Provider>
     </LinkContext.Provider>
   )
 }
@@ -347,9 +421,12 @@ function NavSections({
   onOpenSubmenu: (key: string) => void
   sections: NavSection[]
 }) {
+  const { collapsed } = useContext(RailContext)
+  const shown = collapsed ? sections.filter((section) => railItems(section.items).length > 0) : sections
+
   return (
     <>
-      {sections.map((section, index) => (
+      {shown.map((section, index) => (
         <NavSectionBlock
           key={section.label ?? section.items.map(itemKey).join("-")}
           section={section}
@@ -370,12 +447,14 @@ function NavSectionBlock({
   first: boolean
   onOpenSubmenu: (key: string) => void
 }) {
-  const collapsible = Boolean(section.collapsible && section.label)
+  const { collapsed } = useContext(RailContext)
+  // The rail drops headings, so a closed section's items show there too.
+  const collapsible = Boolean(section.collapsible && section.label) && !collapsed
   const [open, setOpen] = useDisclosure(undefined, section.defaultOpen ?? true)
 
   const items = (
     <div className="flex flex-col gap-0.5">
-      {section.items.map((item) => (
+      {(collapsed ? railItems(section.items) : section.items).map((item) => (
         <NavRow key={itemKey(item)} item={item} onOpenSubmenu={onOpenSubmenu} />
       ))}
     </div>
@@ -383,7 +462,7 @@ function NavSectionBlock({
 
   return (
     <div className={cn(section.separator && !first && "-mt-2.5 border-t border-sidebar-border pt-2.5")}>
-      {section.label ? (
+      {section.label && !collapsed ? (
         collapsible ? (
           <button
             type="button"
@@ -426,13 +505,47 @@ function NavRow({
   onOpenSubmenu: (key: string) => void
   nested?: boolean
 }) {
+  const { collapsed, expand } = useContext(RailContext)
   const children = nested ? undefined : item.children
   const [open, setOpen] = useDisclosure(item.open, item.defaultOpen ?? false, item.onOpenChange)
   const Icon = item.icon
   // While its children are showing, the child carries the fill, not the parent.
-  const active = open && children ? Boolean(item.active) : itemContainsActive(item)
+  // The rail hides children, so there the parent carries it.
+  const active = open && children && !collapsed ? Boolean(item.active) : itemContainsActive(item)
   const muted = item.tone === "muted"
   const Link = useContext(LinkContext)
+
+  if (collapsed) {
+    const railContent = (
+      <span className={ROW_CONTENT}>{Icon ? <Icon /> : null}</span>
+    )
+    return (
+      <div
+        data-sidebar-row=""
+        data-active={active}
+        className={cn(ROW_SHELL, ICON_TONE, active ? ROW_ACTIVE : ROW_IDLE)}
+      >
+        <Button
+          variant="ghost"
+          asChild={item.href !== undefined}
+          onClick={(event) => {
+            if (item.href !== undefined && opensElsewhere(event)) return
+            item.onClick?.()
+            // What it opens needs the width, so expand first.
+            if (item.submenu || children) expand()
+            if (item.submenu) onOpenSubmenu(itemKey(item))
+            if (children && !open) setOpen(true)
+          }}
+          aria-current={item.active ? "page" : undefined}
+          aria-label={item.label}
+          title={item.label}
+          className={ROW_BUTTON}
+        >
+          {item.href !== undefined ? <Link href={item.href}>{railContent}</Link> : railContent}
+        </Button>
+      </div>
+    )
+  }
 
   const content = (
     <span

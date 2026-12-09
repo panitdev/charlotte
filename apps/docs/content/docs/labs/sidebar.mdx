@@ -32,11 +32,35 @@ which item is `active`.
 | `newLabel` | `string` | |
 | `onNewClick` | `() => void` | |
 | `linkComponent` | component taking anchor props | `"a"` |
+| `collapsible` | `boolean` | `false` |
+| `collapsed` | `boolean` | |
+| `defaultCollapsed` | `boolean` | `false` |
+| `onCollapsedChange` | `(collapsed: boolean) => void` | |
 | `ariaLabel` | `string` | |
 | `className` | `string` | |
 | `panelClassName` | `string` | |
 
 `newLabel` adds an action row pinned to the bottom.
+
+## Collapsing
+
+The sidebar can collapse to a rail of icons. `collapsible` adds a toggle row
+at the bottom; `collapsed` and `onCollapsedChange` control it from outside,
+with or without the toggle.
+
+In the rail, headings, inline children, actions and rows without an `icon` are
+hidden, and each label becomes the row's tooltip and accessible name. A row
+with `children` or a `submenu` expands the sidebar before opening.
+
+Expanded, the sidebar is as wide as `--sidebar-width`, or its parent when that
+isn't set. For the rail to narrow the layout, give the parent `w-fit` and set
+the width on it:
+
+```tsx
+<aside className="h-screen w-fit [--sidebar-width:16rem]">
+  <Sidebar sections={sections} collapsible />
+</aside>
+```
 
 ## Sections and items
 
