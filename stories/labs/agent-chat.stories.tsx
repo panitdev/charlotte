@@ -2,6 +2,7 @@ import * as React from "react"
 import type { Meta, StoryObj } from "@storybook/react"
 import { CircleAlert, CircleCheck, FileText, TriangleAlert } from "lucide-react"
 
+import { Button } from "@charlotte-ui/button"
 import {
   AgentApproval,
   AgentChatComposer,
@@ -102,7 +103,7 @@ function Chat({
 
   return (
     <>
-      <AgentChatLog {...props} ref={log} followRef={follow}>
+      <AgentChatLog {...props} labels={labels} ref={log} followRef={follow}>
         {children}
         {empty && !messages.length && <AgentChatEmpty suggestions={suggestions} onPick={send} />}
         {messages.map((message, i) => (
@@ -141,6 +142,29 @@ export const History: Story = {
       </AgentChatTurn>
     </Chat>
   ),
+}
+
+function JumpExample(props: AgentChatLogProps) {
+  const [turns, setTurns] = React.useState(10)
+  return (
+    <>
+      <AgentChatLog {...props}>
+        {Array.from({ length: turns }, (_, i) => (
+          <AgentChatTurn key={i}>
+            <AgentReply text={`Revision ${i + 1}. ${summary}`} />
+          </AgentChatTurn>
+        ))}
+      </AgentChatLog>
+      <Button variant="outline" onClick={() => setTurns((n) => n + 1)}>
+        Add a reply
+      </Button>
+    </>
+  )
+}
+
+/** Scroll up, add two replies, then use the down arrow to read them and resume following. */
+export const JumpToLatest: Story = {
+  render: (args) => <JumpExample {...args} />,
 }
 
 /**

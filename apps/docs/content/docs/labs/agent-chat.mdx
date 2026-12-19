@@ -32,8 +32,10 @@ Send the draft to ask a follow-up. The demo uses timers for the replies.
 In an app, keep the conversation in state and append text as it arrives.
 
 Put `AgentChatLog` above `AgentChatComposer` in a flex column with a bounded
-height. The log follows new messages until the reader scrolls up. Scroll back
-to the bottom to resume following.
+height. Scroll up at least 48 px in the demo to see **Jump to latest**.
+While you read earlier messages, the badge counts new `AgentChatTurn` rows.
+Streaming more text into the same turn keeps the count unchanged. Select the
+arrow or scroll back to the bottom to clear the count and resume following.
 
 Add an `AgentUserMessage` to the log for each message the human sends.
 Group the agent's replies and approvals in an `AgentChatTurn`. Set `fresh`
@@ -49,10 +51,15 @@ remaining text catches up.
 Pass the log and textarea refs to `useSendMotion(log, composer)`. In `onSend`,
 call `capture(text)` before adding the user message. Render the message right
 away and hold back its reply while `landing` is true so the destination stays
-still during the flight.
+still during the 300 ms flight. The text keeps its final line breaks from
+the first frame. A scrolled draft shows its last lines first. A message
+taller than the log fades in place.
 
-To resume following when the reader sends a message after scrolling up, pass
-a separate ref to `<AgentChatLog ref={log} followRef={follow}>`. Call
+Sending from history skips the flight and scrolls to the end over 180 ms.
+Long returns animate only the last viewport, up to 1,500 px. Scrolling
+interrupts the motion. Reduced motion makes sending and returning instant.
+
+For an explicit return, pass a separate ref to `<AgentChatLog ref={log} followRef={follow}>`. Call
 `follow.current?.toEnd()` before `capture(text)` in `onSend`. The regular
 `ref` still points to the log div for `useSendMotion`.
 
@@ -84,7 +91,7 @@ const labels = {
 ```
 
 The other keys are `approvalNeeded`, `approve`, `reject`, `quote`, `thread`,
-`unread`, `retry` and `emptyHint`. Set `accent` on the log to tint user messages.
+`jumpToLatest`, `unread`, `retry` and `emptyHint`. Set `accent` on the log to tint user messages.
 
 ## Markdown
 
@@ -139,10 +146,13 @@ list of values that change when the rows grow.
 | --- | --- | --- |
 | `accent` | `string` | `"#4098ef"` |
 | `growth` | `readonly unknown[]` | `[children]` |
+| `labels` | `AgentChatLabels` | |
 | `followRef` | `React.Ref<{ toEnd: () => void }>` | |
 
 For a custom scroll container, `useAgentChatFollow(scroller, growth)` returns
-`onScroll` to attach to the container and `toEnd()` to resume following.
+`onScroll` to attach to the container, `detached` to indicate when the reader
+is away from the end, and `toEnd()` to resume following. On `AgentChatLog`,
+use `labels.jumpToLatest` for the button and `labels.unread` for its count.
 
 ### AgentChatTurn
 

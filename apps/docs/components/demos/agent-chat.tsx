@@ -12,6 +12,7 @@ import {
 } from "@charlotte-ui/labs/agent-chat"
 
 function reply(message: string) {
+  if (/study/i.test(message)) return "Try the reading room for a quiet place to study."
   if (/reading room/i.test(message))
     return "The reading room is on the second floor, just past the stairs."
   if (/open|hours/i.test(message))
@@ -24,7 +25,11 @@ export default function AgentChatDemo() {
   const follow = React.useRef<{ toEnd: () => void }>(null)
   const composer = React.useRef<HTMLTextAreaElement>(null)
   const { capture, landing } = useSendMotion(log, composer)
-  const [messages, setMessages] = React.useState(["When does the library open?"])
+  const [messages, setMessages] = React.useState([
+    "Where can I study?",
+    "Which floor is the reading room on?",
+    "When does the library open?",
+  ])
   const [length, setLength] = React.useState(0)
   const last = messages.length - 1
   const answer = reply(messages[last])

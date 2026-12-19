@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { ArrowUp, Check, MessageCircle, Square, X } from "lucide-react"
+import { cubicBezier } from "framer-motion"
+import { ArrowDown, ArrowUp, Check, MessageCircle, Square, X } from "lucide-react"
 import { Slot } from "radix-ui"
 
 import { Button } from "@charlotte-ui/button"
@@ -17,6 +18,7 @@ const defaults = {
   reject: "Reject",
   quote: "Quoted message",
   thread: "Reply in thread",
+  jumpToLatest: "Jump to latest",
   unread: "New replies",
   retry: "Retry",
   emptyHint: "How can I help?",
@@ -37,6 +39,20 @@ function ChatStyles() {
   )
 }
 
+const followZone = 48
+const remaining = (log: HTMLElement) => log.scrollHeight - log.clientHeight - log.scrollTop
+const returnCurve = cubicBezier(0.5, 0.33, 0, 0)
+// The hooks share the scroll owner even when the host doesn't pass a followRef.
+const followEnd = new WeakMap<HTMLElement, () => void>()
+
+function cancelOnInput(log: HTMLElement, cancel: () => void) {
+  const controller = new AbortController()
+  for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+    log.addEventListener(event, cancel, { passive: true, signal: controller.signal })
+  }
+  return controller
+}
+
 /**
  * Follows the conversation while it grows, unless the human scrolled up to read. Then it
  * keeps the row they are reading in place while the log changes width, which wraps
@@ -50,12 +66,16 @@ export function useAgentChatFollow(
   const reading = React.useRef<{ row: Element; above: number } | null>(null)
   const settled = React.useRef({ top: 0, width: 0 })
 
+  const returning = React.useRef<(() => void) | null>(null)
+  const [detached, setDetached] = React.useState(false)
+
   const settle = React.useCallback(() => {
     const element = scroller.current
-    if (!element) return
+    if (!element || returning.current) return
     const at = reading.current
-    if (!at || !element.contains(at.row)) {
+    if (!at || !element.contains(at.row) || remaining(element) < followZone) {
       reading.current = null
+      setDetached(false)
       element.scrollTop = element.scrollHeight
     } else {
       const row = at.row.getBoundingClientRect()
@@ -82,31 +102,25 @@ export function useAgentChatFollow(
     const element = scroller.current
     if (!element) return
     const observer = new ResizeObserver(() => {
-      if (!reading.current || element.clientWidth !== settled.current.width) settle()
+      if (
+        !reading.current ||
+        element.clientWidth !== settled.current.width ||
+        remaining(element) < followZone
+      )
+        settle()
     })
     observer.observe(element)
     return () => observer.disconnect()
   }, [scroller, settle])
 
-  const toEnd = React.useCallback(() => {
-    reading.current = null
-    settle()
-  }, [settle])
-
-  const onScroll = React.useCallback(() => {
-    const element = scroller.current
-    if (!element) return
-    // Not the human: settling scrolled, or the browser did while the width was changing.
-    if (
-      Math.abs(element.scrollTop - settled.current.top) < 1 ||
-      element.clientWidth !== settled.current.width
-    )
-      return
+  const remember = React.useCallback((element: HTMLElement) => {
     settled.current.top = element.scrollTop
-    if (element.scrollHeight - element.scrollTop - element.clientHeight < 48) {
+    if (remaining(element) < followZone) {
       reading.current = null
+      setDetached(false)
       return
     }
+    setDetached(true)
     const top = element.getBoundingClientRect().top
     const below = (parent: Element) =>
       [...parent.children].find((child) => child.getBoundingClientRect().bottom > top)
@@ -116,16 +130,76 @@ export function useAgentChatFollow(
     if (!row) return
     const box = row.getBoundingClientRect()
     if (box.height) reading.current = { row, above: (top - box.top) / box.height }
-  }, [scroller])
+  }, [])
 
-  return { onScroll, toEnd }
+  const onScroll = React.useCallback(() => {
+    const element = scroller.current
+    if (!element || element.clientWidth !== settled.current.width) return
+    if (Math.abs(element.scrollTop - settled.current.top) < 1) return
+    if (returning.current) returning.current()
+    else remember(element)
+  }, [remember, scroller])
+
+  const toEnd = React.useCallback(() => {
+    const element = scroller.current
+    if (!element || returning.current) return
+    if (reduced() || remaining(element) < followZone) {
+      reading.current = null
+      settle()
+      return
+    }
+    // Wait until the sent row and collapsed composer have laid out. Reposition
+    // across distant history and animate at most the final viewport.
+    let start: number | undefined
+    let distance = 0
+    const input = cancelOnInput(element, () => cancel())
+    const cancel = () => {
+      cancelAnimationFrame(frame)
+      input.abort()
+      returning.current = null
+      remember(element)
+    }
+    const tick = (now: number) => {
+      if (start === undefined) {
+        start = now
+        distance = Math.min(remaining(element), element.clientHeight, 1500)
+      }
+      const progress = Math.min(1, (now - start) / 180)
+      if (progress === 1 || reduced()) {
+        input.abort()
+        returning.current = null
+        reading.current = null
+        settle()
+        return
+      }
+      // Track growth during the return without treating our own scroll as input.
+      const end = element.scrollHeight - element.clientHeight
+      element.scrollTop = end - distance * (1 - returnCurve(progress))
+      settled.current.top = element.scrollTop
+      frame = requestAnimationFrame(tick)
+    }
+    returning.current = cancel
+    let frame = requestAnimationFrame(tick)
+  }, [remember, scroller, settle])
+
+  React.useLayoutEffect(() => {
+    const element = scroller.current
+    if (!element) return
+    followEnd.set(element, toEnd)
+    return () => {
+      followEnd.delete(element)
+      returning.current?.()
+    }
+  }, [scroller, toEnd])
+
+  return { onScroll, toEnd, detached }
 }
 
 const reduced = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
 /** Keep the final bubble layout fixed while the outer box moves and resizes. */
-function flightLayer(bubble: HTMLElement, rect: DOMRect) {
+function flightLayer(bubble: HTMLElement, rect: DOMRect, scrolled: boolean) {
   const layer = bubble.cloneNode(true) as HTMLElement
   layer.removeAttribute("id")
   const style = getComputedStyle(bubble)
@@ -145,7 +219,8 @@ function flightLayer(bubble: HTMLElement, rect: DOMRect) {
   const height = parseFloat(style.height)
   Object.assign(layer.style, {
     position: "absolute",
-    top: "0",
+    top: scrolled ? "auto" : "0",
+    bottom: scrolled ? "0" : "auto",
     left: "0",
     margin: "0",
     background: "transparent",
@@ -153,14 +228,18 @@ function flightLayer(bubble: HTMLElement, rect: DOMRect) {
     maxHeight: "none",
     width: width + 0.001 + "px",
     height: height + 0.001 + "px",
-    transformOrigin: "top left",
+    transformOrigin: scrolled ? "bottom left" : "top left",
     transform: `scale(${rect.width / width}, ${rect.height / height})`,
   })
   return layer
 }
 
+const horizontal = { duration: 300, easing: "cubic-bezier(.23,1,.32,1)" }
+const vertical = { duration: 300, easing: "cubic-bezier(.1992,.0106,.2792,.9103)" }
+
 /**
  * Call capture(text) in onSend and hold the next turn back while landing is true.
+ * A detached log returns to the end without flying. An oversized bubble fades in place.
  * Pass false as the second argument for a queued message that can land independently.
  */
 export function useSendMotion(
@@ -168,8 +247,12 @@ export function useSendMotion(
   composer: React.RefObject<HTMLTextAreaElement | null>
 ) {
   const [landing, setLanding] = React.useState(false)
+  const active = React.useRef<(() => void) | null>(null)
+  React.useLayoutEffect(() => () => active.current?.(), [])
   const pending = React.useRef<{
     waitForLanding: boolean
+    detached: boolean
+    scrolled: boolean
     from: DOMRect
     previous?: Element
     text: string
@@ -191,22 +274,38 @@ export function useSendMotion(
     pending.current = null
     if (reduced()) return
     const container = log.current!
-    container.scrollTop = container.scrollHeight
+    if (!send.detached || !followEnd.has(container)) container.scrollTop = container.scrollHeight
+    const to = bubble.getBoundingClientRect()
+    if (to.height > container.clientHeight) {
+      const fade = bubble.animate({ opacity: [0, 1] }, 150)
+      if (send.waitForLanding) setLanding(true)
+      const finish = () => {
+        input.abort()
+        fade.onfinish = fade.oncancel = null
+        fade.cancel()
+        active.current = null
+        if (send.waitForLanding) setLanding(false)
+      }
+      const input = cancelOnInput(container, finish)
+      active.current = finish
+      fade.onfinish = fade.oncancel = finish
+      return
+    }
+    if (send.detached || !to.width) return
+
+    const animations: Animation[] = []
     // A short transcript grows upward. Move existing rows together into their new positions.
     if (send.anchor?.isConnected) {
       const delta = send.top - send.anchor.getBoundingClientRect().top
       if (delta > 0 && delta < container.clientHeight) {
         for (const row of container.children) {
-          if (row === bubble) break
-          row.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], {
-            duration: 350,
-            easing: "cubic-bezier(.2,.78,.24,1)",
-          })
+          if (row.contains(bubble)) break
+          animations.push(
+            row.animate({ transform: [`translateY(${delta}px)`, "translateY(0)"] }, vertical)
+          )
         }
       }
     }
-    const to = bubble.getBoundingClientRect()
-    if (!to.width || to.height > container.clientHeight) return
 
     // Travel outside the scroll clip without stretching the glyphs or moving other rows.
     const ghost = document.createElement("div")
@@ -218,24 +317,28 @@ export function useSendMotion(
       pointerEvents: "none",
       overflow: "hidden",
     })
-    ghost.append(flightLayer(bubble, to))
+    ghost.append(flightLayer(bubble, to, send.scrolled))
     document.body.append(ghost)
-    const box = (rect: DOMRect) => ({
-      left: rect.left + "px",
-      top: rect.top + "px",
-      width: rect.width + "px",
-      height: rect.height + "px",
-    })
+    const from = send.from
+    const px = (a: number, b: number) => [a + "px", b + "px"]
     const flight = ghost.animate(
-      [
-        { ...box(send.from), borderRadius: "14px", backgroundColor: "var(--card)" },
-        {
-          ...box(to),
-          borderRadius: "24px",
-          backgroundColor: getComputedStyle(bubble).backgroundColor,
-        },
-      ],
-      { duration: 350, easing: "cubic-bezier(.2,.78,.24,1)", fill: "both" }
+      { top: px(from.top, to.top), height: px(from.height, to.height) },
+      { ...vertical, fill: "both" }
+    )
+    animations.push(
+      flight,
+      ghost.animate(
+        { left: px(from.left, to.left), width: px(from.width, to.width) },
+        { ...horizontal, fill: "both" }
+      ),
+      ghost.animate(
+        { borderRadius: ["14px", getComputedStyle(bubble).borderRadius] },
+        { ...horizontal, fill: "both" }
+      ),
+      ghost.animate(
+        { backgroundColor: ["var(--card)", getComputedStyle(bubble).backgroundColor] },
+        { duration: 100, fill: "both" }
+      )
     )
     const opacity = bubble.style.opacity
     bubble.style.opacity = "0"
@@ -250,11 +353,15 @@ export function useSendMotion(
       container.removeEventListener("scroll", onScroll)
       flight.oncancel = null
       flight.onfinish = null
-      flight.cancel()
+      active.current = null
+      input.abort()
+      for (const animation of animations) animation.cancel()
       ghost.remove()
       bubble.style.opacity = opacity
       if (send.waitForLanding) setLanding(false)
     }
+    const input = cancelOnInput(container, finish)
+    active.current = finish
     container.addEventListener("scroll", onScroll)
     flight.onfinish = finish
     flight.oncancel = finish
@@ -262,10 +369,19 @@ export function useSendMotion(
 
   const capture = React.useCallback(
     (text: string, waitForLanding = true) => {
-      const form = composer.current?.form
-      if (!form || reduced() || !form.animate) return
-      const anchor = log.current?.firstElementChild ?? null
+      active.current?.()
+      pending.current = null
+      const container = log.current
+      const field = composer.current
+      const form = field?.form
+      if (!container || !form) return
+      const detached = remaining(container) >= followZone
+      if (detached) followEnd.get(container)?.()
+      if (reduced() || !form.animate) return
+      const anchor = container.firstElementChild
       pending.current = {
+        detached,
+        scrolled: field.scrollTop > 0,
         waitForLanding,
         from: form.getBoundingClientRect(),
         previous: latest(),
@@ -305,6 +421,7 @@ function useBubbleSize(animate: boolean) {
 
 export type AgentChatLogProps = React.ComponentProps<"div"> & {
   accent?: string
+  labels?: AgentChatLabels
   /** Dependencies that change when rows grow. Defaults to the log's children. */
   growth?: readonly unknown[]
   followRef?: React.Ref<{ toEnd: () => void }>
@@ -312,12 +429,14 @@ export type AgentChatLogProps = React.ComponentProps<"div"> & {
 
 /**
  * Place above the composer in a flex column with a bounded height. The ref points
- * to the log div. Call followRef.current?.toEnd() on send to scroll to the end
- * and resume following replies even if the reader scrolled up.
+ * to the log div. While the reader is 48 px or more from the end, a jump button
+ * counts new turns. Sending with useSendMotion, pressing the button or calling
+ * followRef.current?.toEnd() returns to the latest message and resumes following.
  */
 export function AgentChatLog({
   ref,
   accent,
+  labels,
   growth,
   followRef,
   children,
@@ -328,11 +447,26 @@ export function AgentChatLog({
 }: AgentChatLogProps) {
   const log = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => log.current!, [])
-  const { onScroll: followScroll, toEnd } = useAgentChatFollow(log, growth ?? [children])
+  const { onScroll: followScroll, toEnd, detached } = useAgentChatFollow(log, growth ?? [children])
+  const { jumpToLatest, unread } = { ...defaults, ...labels }
+  const lastRead = React.useRef<Element | null>(null)
+  const [count, setCount] = React.useState(0)
+  React.useLayoutEffect(() => {
+    if (!detached) {
+      lastRead.current = null
+      setCount(0)
+      return
+    }
+    // Count appended turns once, regardless of streaming chunks or prepended history.
+    const turns = Array.from(log.current!.querySelectorAll('[data-slot="agent-chat-turn"]'))
+    lastRead.current ??= turns.at(-1) ?? log.current
+    setCount(turns.length - turns.indexOf(lastRead.current!) - 1)
+  }, [children, detached])
   React.useImperativeHandle(followRef, () => ({ toEnd }), [toEnd])
   return (
     <div
       role="log"
+      tabIndex={0}
       aria-live="polite"
       {...props}
       ref={log}
@@ -349,6 +483,31 @@ export function AgentChatLog({
     >
       <ChatStyles />
       {children}
+      {detached && (
+        <div className="cui-chat-jump">
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            aria-label={count ? `${jumpToLatest}, ${unread} (${count})` : jumpToLatest}
+            title={jumpToLatest}
+            onClick={() => {
+              log.current?.focus({ preventScroll: true })
+              toEnd()
+            }}
+          >
+            <ArrowDown aria-hidden />
+          </Button>
+          {count > 0 && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute -right-2 bottom-7 min-w-5 rounded-full bg-primary px-1 text-center text-xs leading-5 text-primary-foreground"
+            >
+              {count}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -835,6 +994,15 @@ export function AgentChatComposer({
 
 const CHAT_CSS = `
 .cui-chat-log > * + * { margin-top: 16px; }
+.cui-chat-log > .cui-chat-jump {
+  position: sticky;
+  bottom: 12px;
+  justify-self: center;
+  display: flex;
+  align-items: end;
+  height: 0;
+  margin-top: 0;
+}
 .cui-chat-turn + .cui-chat-user-message { margin-top: 24px; }
 .cui-chat-user-message + .cui-chat-user-message { margin-top: 8px; }
 .cui-chat-turn + .cui-chat-turn { margin-top: 6px; }
