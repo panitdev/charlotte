@@ -16,6 +16,7 @@
     "components/textarea",
     "---Labs---",
     "labs/action-row",
+    "labs/agent-chat",
     "labs/agent-run",
     "labs/ambient-background",
     "labs/collapsible",
