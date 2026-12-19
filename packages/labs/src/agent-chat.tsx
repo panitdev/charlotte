@@ -124,6 +124,41 @@ export function useAgentChatFollow(
 const reduced = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
+/** Keep the final bubble layout fixed while the outer box moves and resizes. */
+function flightLayer(bubble: HTMLElement, rect: DOMRect) {
+  const layer = bubble.cloneNode(true) as HTMLElement
+  layer.removeAttribute("id")
+  const style = getComputedStyle(bubble)
+  // The font shorthand can be empty with features such as tabular figures.
+  for (const property of style) {
+    if (
+      /^(font-|line-height|letter-spacing|word-|text-|white-space|overflow-wrap|tab-size|direction|color$|padding-)/.test(
+        property
+      )
+    ) {
+      layer.style.setProperty(property, style.getPropertyValue(property))
+    }
+  }
+  // Computed pixel strings can round down. Keep subpixel widths from losing a layout
+  // unit when parsed again, especially for a line that fits exactly.
+  const width = parseFloat(style.width)
+  const height = parseFloat(style.height)
+  Object.assign(layer.style, {
+    position: "absolute",
+    top: "0",
+    left: "0",
+    margin: "0",
+    background: "transparent",
+    maxWidth: "none",
+    maxHeight: "none",
+    width: width + 0.001 + "px",
+    height: height + 0.001 + "px",
+    transformOrigin: "top left",
+    transform: `scale(${rect.width / width}, ${rect.height / height})`,
+  })
+  return layer
+}
+
 /**
  * Call capture(text) in onSend and hold the next turn back while landing is true.
  * Pass false as the second argument for a queued message that can land independently.
@@ -142,7 +177,9 @@ export function useSendMotion(
     top: number
   } | null>(null)
   const latest = React.useCallback(() => {
-    const bubbles = log.current?.querySelectorAll('[data-slot="agent-user-message"]')
+    const bubbles = log.current?.querySelectorAll<HTMLElement>(
+      '[data-slot="agent-user-message"]'
+    )
     return bubbles?.[bubbles.length - 1]
   }, [log])
 
@@ -172,8 +209,7 @@ export function useSendMotion(
     if (!to.width || to.height > container.clientHeight) return
 
     // Travel outside the scroll clip without stretching the glyphs or moving other rows.
-    const ghost = bubble.cloneNode(true) as HTMLElement
-    ghost.removeAttribute("id")
+    const ghost = document.createElement("div")
     ghost.setAttribute("aria-hidden", "true")
     ghost.inert = true
     Object.assign(ghost.style, {
@@ -181,10 +217,8 @@ export function useSendMotion(
       zIndex: "50",
       pointerEvents: "none",
       overflow: "hidden",
-      maxWidth: "none",
-      margin: "0",
-      font: getComputedStyle(bubble).font,
     })
+    ghost.append(flightLayer(bubble, to))
     document.body.append(ghost)
     const box = (rect: DOMRect) => ({
       left: rect.left + "px",
@@ -192,7 +226,6 @@ export function useSendMotion(
       width: rect.width + "px",
       height: rect.height + "px",
     })
-    const duration = 350
     const flight = ghost.animate(
       [
         { ...box(send.from), borderRadius: "14px", backgroundColor: "var(--card)" },
@@ -202,16 +235,27 @@ export function useSendMotion(
           backgroundColor: getComputedStyle(bubble).backgroundColor,
         },
       ],
-      { duration, easing: "cubic-bezier(.2,.78,.24,1)", fill: "both" }
+      { duration: 350, easing: "cubic-bezier(.2,.78,.24,1)", fill: "both" }
     )
-    const hidden = bubble.animate([{ opacity: 0 }, { opacity: 0 }], duration)
+    const opacity = bubble.style.opacity
+    bubble.style.opacity = "0"
     // A fast reply must not move the destination out from under the flying message.
     if (send.waitForLanding) setLanding(true)
+    // The initial scroll-to-end may dispatch its event after the flight has started.
+    const startTop = container.scrollTop
+    const onScroll = () => {
+      if (container.scrollTop !== startTop) finish()
+    }
     const finish = () => {
+      container.removeEventListener("scroll", onScroll)
+      flight.oncancel = null
+      flight.onfinish = null
+      flight.cancel()
       ghost.remove()
-      hidden.cancel()
+      bubble.style.opacity = opacity
       if (send.waitForLanding) setLanding(false)
     }
+    container.addEventListener("scroll", onScroll)
     flight.onfinish = finish
     flight.oncancel = finish
   })
