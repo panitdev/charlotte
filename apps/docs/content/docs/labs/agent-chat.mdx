@@ -51,6 +51,11 @@ call `capture(text)` before adding the user message. Render the message right
 away and hold back its reply while `landing` is true so the destination stays
 still during the flight.
 
+To resume following when the reader sends a message after scrolling up, pass
+a separate ref to `<AgentChatLog ref={log} followRef={follow}>`. Call
+`follow.current?.toEnd()` before `capture(text)` in `onSend`. The regular
+`ref` still points to the log div for `useSendMotion`.
+
 To queue a message during a reply, call `capture(text, false)` and mark the
 new `AgentUserMessage` as `queued`. The current reply can keep growing.
 Your app decides when to clear `queued` and start the next turn.
@@ -134,6 +139,7 @@ list of values that change when the rows grow.
 | --- | --- | --- |
 | `accent` | `string` | `"#4098ef"` |
 | `growth` | `readonly unknown[]` | `[children]` |
+| `followRef` | `React.Ref<{ toEnd: () => void }>` | |
 
 For a custom scroll container, `useAgentChatFollow(scroller, growth)` returns
 `onScroll` to attach to the container and `toEnd()` to resume following.

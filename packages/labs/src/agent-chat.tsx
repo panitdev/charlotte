@@ -263,13 +263,19 @@ export type AgentChatLogProps = React.ComponentProps<"div"> & {
   accent?: string
   /** Dependencies that change when rows grow. Defaults to the log's children. */
   growth?: readonly unknown[]
+  followRef?: React.Ref<{ toEnd: () => void }>
 }
 
-/** Place above the composer in a flex column with a bounded height. */
+/**
+ * Place above the composer in a flex column with a bounded height. The ref points
+ * to the log div. Call followRef.current?.toEnd() on send to scroll to the end
+ * and resume following replies even if the reader scrolled up.
+ */
 export function AgentChatLog({
   ref,
   accent,
   growth,
+  followRef,
   children,
   className,
   style,
@@ -278,7 +284,8 @@ export function AgentChatLog({
 }: AgentChatLogProps) {
   const log = React.useRef<HTMLDivElement>(null)
   React.useImperativeHandle(ref, () => log.current!, [])
-  const follow = useAgentChatFollow(log, growth ?? [children])
+  const { onScroll: followScroll, toEnd } = useAgentChatFollow(log, growth ?? [children])
+  React.useImperativeHandle(followRef, () => ({ toEnd }), [toEnd])
   return (
     <div
       role="log"
@@ -292,7 +299,7 @@ export function AgentChatLog({
       )}
       style={{ "--cui-chat-accent": accent, ...style } as React.CSSProperties}
       onScroll={(event) => {
-        follow.onScroll()
+        followScroll()
         onScroll?.(event)
       }}
     >

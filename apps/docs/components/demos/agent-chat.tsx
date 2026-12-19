@@ -21,6 +21,7 @@ function reply(message: string) {
 
 export default function AgentChatDemo() {
   const log = React.useRef<HTMLDivElement>(null)
+  const follow = React.useRef<{ toEnd: () => void }>(null)
   const composer = React.useRef<HTMLTextAreaElement>(null)
   const { capture, landing } = useSendMotion(log, composer)
   const [messages, setMessages] = React.useState(["When does the library open?"])
@@ -37,7 +38,7 @@ export default function AgentChatDemo() {
 
   return (
     <div className="flex h-80 w-full max-w-md flex-col">
-      <AgentChatLog ref={log}>
+      <AgentChatLog ref={log} followRef={follow}>
         {messages.map((message, i) => (
           <React.Fragment key={i}>
             <AgentUserMessage text={message} />
@@ -62,6 +63,7 @@ export default function AgentChatDemo() {
         defaultValue="Where is the reading room?"
         sending={streaming}
         onSend={(text) => {
+          follow.current?.toEnd()
           capture(text)
           setMessages([...messages, text])
           setLength(0)

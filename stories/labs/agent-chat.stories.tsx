@@ -58,6 +58,7 @@ function Chat({
   labels?: AgentChatLabels
 }) {
   const log = React.useRef<HTMLDivElement>(null)
+  const follow = React.useRef<{ toEnd: () => void }>(null)
   const composer = React.useRef<HTMLTextAreaElement>(null)
   const { capture, landing } = useSendMotion(log, composer)
   const [messages, setMessages] = React.useState(initial)
@@ -94,13 +95,14 @@ function Chat({
   }
 
   const send = (message: string) => {
+    follow.current?.toEnd()
     capture(message, !prompt)
     setMessages((previous) => [...previous, message])
   }
 
   return (
     <>
-      <AgentChatLog {...props} ref={log}>
+      <AgentChatLog {...props} ref={log} followRef={follow}>
         {children}
         {empty && !messages.length && <AgentChatEmpty suggestions={suggestions} onPick={send} />}
         {messages.map((message, i) => (
