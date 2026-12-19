@@ -1,0 +1,929 @@
+"use client"
+
+import * as React from "react"
+import { ArrowUp, Check, MessageCircle, Square, X } from "lucide-react"
+import { Slot } from "radix-ui"
+
+import { Button } from "@charlotte-ui/button"
+import { cn } from "@charlotte-ui/utils"
+
+import { StreamFade, streamWords, useStreamText } from "./stream-text.tsx"
+
+const defaults = {
+  thinking: "Thinking",
+  responding: "Responding",
+  approvalNeeded: "Approval needed",
+  approve: "Approve",
+  reject: "Reject",
+  quote: "Quoted message",
+  thread: "Reply in thread",
+  unread: "New replies",
+  retry: "Retry",
+  emptyHint: "How can I help?",
+  placeholder: "Message the agent",
+  stop: "Stop",
+  send: "Send",
+}
+
+export type AgentChatLabels = Partial<typeof defaults>
+
+type Labeled = { labels?: AgentChatLabels; className?: string }
+
+function ChatStyles() {
+  return (
+    <style href="charlotte-agent-chat" precedence="default">
+      {CHAT_CSS}
+    </style>
+  )
+}
+
+/**
+ * Follows the conversation while it grows, unless the human scrolled up to read. Then it
+ * keeps the row they are reading in place while the log changes width, which wraps
+ * every line above it anew.
+ */
+export function useAgentChatFollow(
+  scroller: React.RefObject<HTMLDivElement | null>,
+  growth: readonly unknown[]
+) {
+  /** The element at the top of the view and how much of it is above, or null while following the end. */
+  const reading = React.useRef<{ row: Element; above: number } | null>(null)
+  const settled = React.useRef({ top: 0, width: 0 })
+
+  const settle = React.useCallback(() => {
+    const element = scroller.current
+    if (!element) return
+    const at = reading.current
+    if (!at || !element.contains(at.row)) {
+      reading.current = null
+      element.scrollTop = element.scrollHeight
+    } else {
+      const row = at.row.getBoundingClientRect()
+      element.scrollTop += row.top + row.height * at.above - element.getBoundingClientRect().top
+    }
+    settled.current = { top: element.scrollTop, width: element.clientWidth }
+  }, [scroller])
+
+  React.useLayoutEffect(() => {
+    settle()
+    // A paced reply may still grow after the last chunk, even behind queued messages.
+    const element = scroller.current
+    if (!element) return
+    const turns = element.querySelectorAll('[data-slot="agent-chat-turn"]')
+    const tail = turns[turns.length - 1] ?? element.lastElementChild
+    if (!tail) return
+    const observer = new ResizeObserver(() => {
+      if (!reading.current) settle()
+    })
+    observer.observe(tail)
+    return () => observer.disconnect()
+  }, [...growth, scroller, settle])
+  React.useEffect(() => {
+    const element = scroller.current
+    if (!element) return
+    const observer = new ResizeObserver(() => {
+      if (!reading.current || element.clientWidth !== settled.current.width) settle()
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [scroller, settle])
+
+  const toEnd = React.useCallback(() => {
+    reading.current = null
+    settle()
+  }, [settle])
+
+  const onScroll = React.useCallback(() => {
+    const element = scroller.current
+    if (!element) return
+    // Not the human: settling scrolled, or the browser did while the width was changing.
+    if (
+      Math.abs(element.scrollTop - settled.current.top) < 1 ||
+      element.clientWidth !== settled.current.width
+    )
+      return
+    settled.current.top = element.scrollTop
+    if (element.scrollHeight - element.scrollTop - element.clientHeight < 48) {
+      reading.current = null
+      return
+    }
+    const top = element.getBoundingClientRect().top
+    const below = (parent: Element) =>
+      [...parent.children].find((child) => child.getBoundingClientRect().bottom > top)
+    let row = below(element)
+    for (let inner = row; inner && inner.getBoundingClientRect().top < top; inner = below(inner))
+      row = inner
+    if (!row) return
+    const box = row.getBoundingClientRect()
+    if (box.height) reading.current = { row, above: (top - box.top) / box.height }
+  }, [scroller])
+
+  return { onScroll, toEnd }
+}
+
+const reduced = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+
+/**
+ * Call capture(text) in onSend and hold the next turn back while landing is true.
+ * Pass false as the second argument for a queued message that can land independently.
+ */
+export function useSendMotion(
+  log: React.RefObject<HTMLDivElement | null>,
+  composer: React.RefObject<HTMLTextAreaElement | null>
+) {
+  const [landing, setLanding] = React.useState(false)
+  const pending = React.useRef<{
+    waitForLanding: boolean
+    from: DOMRect
+    previous?: Element
+    text: string
+    anchor: Element | null
+    top: number
+  } | null>(null)
+  const latest = React.useCallback(() => {
+    const bubbles = log.current?.querySelectorAll('[data-slot="agent-user-message"]')
+    return bubbles?.[bubbles.length - 1]
+  }, [log])
+
+  React.useLayoutEffect(() => {
+    const send = pending.current
+    if (!send) return
+    const bubble = latest()
+    if (!bubble || bubble === send.previous || bubble.textContent?.trim() !== send.text) return
+    pending.current = null
+    if (reduced()) return
+    const container = log.current!
+    container.scrollTop = container.scrollHeight
+    // A short transcript grows upward. Move existing rows together into their new positions.
+    if (send.anchor?.isConnected) {
+      const delta = send.top - send.anchor.getBoundingClientRect().top
+      if (delta > 0 && delta < container.clientHeight) {
+        for (const row of container.children) {
+          if (row === bubble) break
+          row.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], {
+            duration: 350,
+            easing: "cubic-bezier(.2,.78,.24,1)",
+          })
+        }
+      }
+    }
+    const to = bubble.getBoundingClientRect()
+    if (!to.width || to.height > container.clientHeight) return
+
+    // Travel outside the scroll clip without stretching the glyphs or moving other rows.
+    const ghost = bubble.cloneNode(true) as HTMLElement
+    ghost.removeAttribute("id")
+    ghost.setAttribute("aria-hidden", "true")
+    ghost.inert = true
+    Object.assign(ghost.style, {
+      position: "fixed",
+      zIndex: "50",
+      pointerEvents: "none",
+      overflow: "hidden",
+      maxWidth: "none",
+      margin: "0",
+      font: getComputedStyle(bubble).font,
+    })
+    document.body.append(ghost)
+    const box = (rect: DOMRect) => ({
+      left: rect.left + "px",
+      top: rect.top + "px",
+      width: rect.width + "px",
+      height: rect.height + "px",
+    })
+    const duration = 350
+    const flight = ghost.animate(
+      [
+        { ...box(send.from), borderRadius: "14px", backgroundColor: "var(--card)" },
+        {
+          ...box(to),
+          borderRadius: "24px",
+          backgroundColor: getComputedStyle(bubble).backgroundColor,
+        },
+      ],
+      { duration, easing: "cubic-bezier(.2,.78,.24,1)", fill: "both" }
+    )
+    const hidden = bubble.animate([{ opacity: 0 }, { opacity: 0 }], duration)
+    // A fast reply must not move the destination out from under the flying message.
+    if (send.waitForLanding) setLanding(true)
+    const finish = () => {
+      ghost.remove()
+      hidden.cancel()
+      if (send.waitForLanding) setLanding(false)
+    }
+    flight.onfinish = finish
+    flight.oncancel = finish
+  })
+
+  const capture = React.useCallback(
+    (text: string, waitForLanding = true) => {
+      const form = composer.current?.form
+      if (!form || reduced() || !form.animate) return
+      const anchor = log.current?.firstElementChild ?? null
+      pending.current = {
+        waitForLanding,
+        from: form.getBoundingClientRect(),
+        previous: latest(),
+        text: text.trim(),
+        anchor,
+        top: anchor?.getBoundingClientRect().top ?? 0,
+      }
+    },
+    [composer, latest, log]
+  )
+  return { capture, landing }
+}
+
+// Measure an independently wrapped inner box. Transition the outer box so the
+// transcript follows each line of growth without stretching or rewrapping text.
+function useBubbleSize(animate: boolean) {
+  const content = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const inner = content.current
+    const shell = inner?.parentElement
+    if (!inner || !shell || !animate || reduced()) return
+    const measure = () => {
+      shell.style.width = inner.offsetWidth + "px"
+      shell.style.height = inner.offsetHeight + "px"
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(inner, { box: "border-box" })
+    return () => {
+      observer.disconnect()
+      shell.style.removeProperty("width")
+      shell.style.removeProperty("height")
+    }
+  }, [animate])
+  return content
+}
+
+export type AgentChatLogProps = React.ComponentProps<"div"> & {
+  accent?: string
+  /** Dependencies that change when rows grow. Defaults to the log's children. */
+  growth?: readonly unknown[]
+}
+
+/** Place above the composer in a flex column with a bounded height. */
+export function AgentChatLog({
+  ref,
+  accent,
+  growth,
+  children,
+  className,
+  style,
+  onScroll,
+  ...props
+}: AgentChatLogProps) {
+  const log = React.useRef<HTMLDivElement>(null)
+  React.useImperativeHandle(ref, () => log.current!, [])
+  const follow = useAgentChatFollow(log, growth ?? [children])
+  return (
+    <div
+      role="log"
+      aria-live="polite"
+      {...props}
+      ref={log}
+      data-slot="agent-chat-log"
+      className={cn(
+        "cui-chat-log grid min-h-0 flex-1 grid-cols-1 content-end-safe overflow-y-auto scroll-pt-4 px-[max(14px,(100%_-_736px)/2)] pt-4 pb-3 text-sm [mask-image:linear-gradient(to_bottom,transparent,black_16px)]",
+        className
+      )}
+      style={{ "--cui-chat-accent": accent, ...style } as React.CSSProperties}
+      onScroll={(event) => {
+        follow.onScroll()
+        onScroll?.(event)
+      }}
+    >
+      <ChatStyles />
+      {children}
+    </div>
+  )
+}
+
+export type AgentChatTurnProps = React.ComponentProps<"div"> & { fresh?: boolean }
+
+/** A group of replies and approvals. A fresh turn grows into the log with its preceding gap. */
+export function AgentChatTurn({ fresh, children, className, ...props }: AgentChatTurnProps) {
+  return (
+    <div
+      {...props}
+      data-slot="agent-chat-turn"
+      data-fresh={fresh || undefined}
+      className={cn("cui-chat-turn @container grid min-w-0 grid-rows-[1fr]", className)}
+    >
+      <ChatStyles />
+      <div className="cui-chat-turn-body grid min-h-0 min-w-0 grid-cols-1 gap-1.5">{children}</div>
+    </div>
+  )
+}
+
+export type AgentUserMessageProps = React.ComponentProps<"p"> & { text?: string; queued?: boolean }
+
+/** Queued messages use the same bubble and flight destination as delivered ones. */
+export function AgentUserMessage({
+  text,
+  queued,
+  children,
+  className,
+  ...props
+}: AgentUserMessageProps) {
+  return (
+    <p
+      {...props}
+      data-slot="agent-user-message"
+      data-queued={queued || undefined}
+      className={cn(
+        "cui-chat-user-message min-w-0 max-w-[86%] justify-self-end rounded-3xl bg-[color-mix(in_srgb,var(--cui-chat-accent,#4098ef)_32%,var(--background))] px-4 py-3 leading-5 wrap-anywhere whitespace-pre-wrap text-foreground",
+        className
+      )}
+    >
+      {text ?? children}
+    </p>
+  )
+}
+
+export type AgentReplyProps = Labeled & {
+  /** Leave undefined until the first text arrives. Keep the same reply mounted. */
+  text?: string
+  streaming?: boolean
+  /** Enable entrance, typing delay, pacing and fades for a new reply. */
+  fresh?: boolean
+  indicator?: string
+  render?: (text: string, state: { fresh: boolean }) => React.ReactNode
+}
+
+/** Renders a paced prefix inside an AgentChatTurn. History displays immediately. */
+export function AgentReply({
+  text,
+  streaming,
+  fresh = false,
+  indicator,
+  render,
+  labels,
+  className,
+}: AgentReplyProps) {
+  // Retain the outgoing label while a quick first chunk finishes entering.
+  const [label, setLabel] = React.useState(indicator)
+  const [entering, setEntering] = React.useState(fresh)
+  const [waiting, setWaiting] = React.useState(fresh)
+  React.useLayoutEffect(() => {
+    if (!entering) return
+    if (!fresh || reduced()) {
+      setEntering(false)
+      setWaiting(false)
+      return
+    }
+    const timer = window.setTimeout(() => setEntering(false), 560)
+    return () => clearTimeout(timer)
+  }, [entering, fresh])
+  React.useLayoutEffect(() => {
+    if (indicator !== undefined) setLabel(indicator)
+  }, [indicator])
+
+  const typing = fresh && waiting && text !== undefined && !entering
+  const length = text?.length ?? 0
+  React.useLayoutEffect(() => {
+    if (!typing) return
+    // Sample once so incoming chunks never restart the timer.
+    const delay = Math.min(1550, 900 + length * 3)
+    const timer = window.setTimeout(() => setWaiting(false), delay)
+    return () => clearTimeout(timer)
+  }, [typing])
+
+  const shown = useStreamText(typing || entering ? "" : (text ?? ""), {
+    streaming,
+    instant: !fresh,
+    maxLag: 430,
+    finishLag: 340,
+  })
+  const phase = text === undefined || entering ? "thinking" : !shown && fresh ? "typing" : "answer"
+  const content = useBubbleSize(fresh)
+  const answer =
+    phase !== "answer" ? null : render ? (
+      render(shown, { fresh })
+    ) : (
+      <span className="whitespace-pre-wrap">{fresh ? streamWords(shown) : shown}</span>
+    )
+  return (
+    <div
+      data-slot="agent-reply"
+      data-phase={phase}
+      data-fresh={fresh || undefined}
+      className={cn(
+        "cui-chat-prose relative isolate min-w-0 max-w-[86%] justify-self-start overflow-clip rounded-3xl",
+        className
+      )}
+    >
+      <ChatStyles />
+      <div
+        ref={content}
+        className="w-max max-w-[86cqi] min-w-0 rounded-3xl px-4 py-3 leading-[21px] wrap-anywhere"
+      >
+        {(fresh || phase === "thinking") && (
+          <span className="cui-chat-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+        {phase !== "answer" && (
+          <span
+            className="cui-chat-thinking-note block h-5 pl-5 leading-5 whitespace-nowrap text-muted-foreground"
+            role="status"
+            aria-label={
+              phase === "typing" ? (labels?.responding ?? defaults.responding) : undefined
+            }
+          >
+            <span aria-hidden={phase === "typing"}>
+              {indicator ?? label ?? labels?.thinking ?? defaults.thinking}
+            </span>
+          </span>
+        )}
+        {fresh ? (
+          <div className="cui-chat-answer">
+            <StreamFade options={{ fade: 320 }}>{answer}</StreamFade>
+          </div>
+        ) : (
+          answer
+        )}
+      </div>
+    </div>
+  )
+}
+
+export type AgentApprovalProps = Labeled & {
+  title: React.ReactNode
+  reason?: React.ReactNode
+  children?: React.ReactNode
+  onApprove: () => void
+  onReject: () => void
+  disabled?: boolean
+}
+
+/** Supply an input preview as children and disable both actions while saving the decision. */
+export function AgentApproval({
+  title,
+  reason,
+  children,
+  onApprove,
+  onReject,
+  disabled,
+  labels,
+  className,
+}: AgentApprovalProps) {
+  const heading = labels?.approvalNeeded ?? defaults.approvalNeeded
+  return (
+    <div
+      data-slot="agent-approval"
+      role="group"
+      aria-label={heading}
+      className={cn(
+        "grid min-w-0 grid-cols-1 gap-2 rounded-lg border border-[color-mix(in_oklab,var(--primary)_45%,var(--border))] bg-primary/7 p-2.5 wrap-anywhere [&_pre]:max-h-60 [&_pre]:overflow-auto [&_pre]:text-xs [&_pre]:whitespace-pre-wrap",
+        className
+      )}
+    >
+      <p>
+        {heading} · {title}
+      </p>
+      {reason && <p>{reason}</p>}
+      {children}
+      <div className="flex gap-1.5">
+        <Button type="button" size="xs" disabled={disabled} onClick={onApprove}>
+          <Check aria-hidden size={14} />
+          {labels?.approve ?? defaults.approve}
+        </Button>
+        <Button type="button" size="xs" variant="outline" disabled={disabled} onClick={onReject}>
+          <X aria-hidden size={14} />
+          {labels?.reject ?? defaults.reject}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export type AgentNoticeProps = React.ComponentProps<"div"> & {
+  icon?: React.ReactNode
+  tone?: "default" | "success" | "warning" | "error"
+}
+
+/** A compact status row with an optional icon. */
+export function AgentNotice({
+  tone = "default",
+  icon,
+  className,
+  children,
+  ...props
+}: AgentNoticeProps) {
+  return (
+    <div
+      {...props}
+      data-slot="agent-notice"
+      data-tone={tone}
+      className={cn("flex items-center gap-2 text-[13px] text-muted-foreground", className)}
+    >
+      {icon && (
+        <span
+          aria-hidden
+          className={cn("shrink-0", {
+            "text-emerald-700 dark:text-emerald-400": tone === "success",
+            "text-amber-700 dark:text-amber-400": tone === "warning",
+            "text-destructive": tone === "error",
+          })}
+        >
+          {icon}
+        </span>
+      )}
+      <div className="min-w-0 truncate">{children}</div>
+    </div>
+  )
+}
+
+export type AgentQuoteProps = Labeled & { text: string; summary?: React.ReactNode }
+
+/** Quotes under 400 characters start expanded. */
+export function AgentQuote({ text, summary, labels, className }: AgentQuoteProps) {
+  return (
+    <details
+      data-slot="agent-quote"
+      open={text.length < 400}
+      className={cn("rounded-lg border border-border bg-muted px-3 py-2", className)}
+    >
+      <summary className="cursor-pointer text-xs text-muted-foreground">
+        {summary ?? labels?.quote ?? defaults.quote}
+      </summary>
+      <p className="mt-1.5 leading-[1.55] wrap-anywhere whitespace-pre-wrap">{text}</p>
+    </details>
+  )
+}
+
+export type AgentThreadLinkProps = Omit<React.ComponentProps<"a">, "children" | "title"> &
+  Labeled & {
+    title?: string
+    status?: string
+    unread?: boolean
+    asChild?: boolean
+    children?: React.ReactElement<{ children?: React.ReactNode }>
+  }
+
+/** With asChild, supply a router link. Its text can stand in for the title. */
+export function AgentThreadLink({
+  title,
+  status,
+  unread,
+  asChild,
+  children,
+  labels,
+  className,
+  ...props
+}: AgentThreadLinkProps) {
+  const Link = asChild ? Slot.Root : "a"
+  const content = (
+    <>
+      <MessageCircle size={16} aria-hidden className="shrink-0" />
+      <span className="truncate group-hover:underline">
+        {title ?? children?.props.children ?? labels?.thread ?? defaults.thread}
+      </span>
+      {status && <span className="shrink-0 text-muted-foreground">· {status}</span>}
+      {unread && (
+        <strong className="shrink-0 font-normal text-blue-700 dark:text-blue-300">
+          · {labels?.unread ?? defaults.unread}
+        </strong>
+      )}
+    </>
+  )
+  return (
+    <>
+      <ChatStyles />
+      <Link
+        {...props}
+        data-slot="agent-thread-link"
+        className={cn(
+          "cui-chat-reply-link group -mb-2.5 ml-4 flex w-fit max-w-[calc(100%_-_16px)] min-w-0 items-center gap-[5px] text-sm",
+          className
+        )}
+      >
+        {asChild && children ? React.cloneElement(children, {}, content) : content}
+      </Link>
+    </>
+  )
+}
+
+export type AgentChatErrorProps = Labeled & {
+  children?: React.ReactNode
+  message?: string
+  onRetry?: () => void
+}
+
+/** Omit onRetry for errors that cannot be retried. */
+export function AgentChatError({
+  message,
+  children,
+  onRetry,
+  labels,
+  className,
+}: AgentChatErrorProps) {
+  return (
+    <div
+      data-slot="agent-chat-error"
+      role="alert"
+      className={cn(
+        "flex items-center justify-between gap-2 rounded-lg bg-destructive/10 px-2.5 py-2 text-[13px] wrap-anywhere text-destructive",
+        className
+      )}
+    >
+      <p>{message ?? children}</p>
+      {onRetry && (
+        <Button type="button" size="xs" variant="outline" onClick={onRetry}>
+          {labels?.retry ?? defaults.retry}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+export type AgentChatEmptyProps = Labeled & {
+  hint?: React.ReactNode
+  suggestions?: readonly string[]
+  onPick?: (text: string) => void
+}
+
+/** Pass the selected suggestion to the same handler as a composed message. */
+export function AgentChatEmpty({
+  hint,
+  suggestions,
+  onPick,
+  labels,
+  className,
+}: AgentChatEmptyProps) {
+  return (
+    <div
+      data-slot="agent-chat-empty"
+      className={cn("grid gap-3 px-1 py-2 text-muted-foreground", className)}
+    >
+      <p>{hint ?? labels?.emptyHint ?? defaults.emptyHint}</p>
+      {!!suggestions?.length && (
+        <div className="flex flex-wrap gap-1.5">
+          {suggestions.map((suggestion) => (
+            <Button
+              type="button"
+              key={suggestion}
+              size="xs"
+              variant="outline"
+              className="h-auto px-2.5 py-1.5 text-start text-[13px] font-normal whitespace-normal text-foreground shadow-none hover:bg-muted"
+              disabled={!onPick}
+              onClick={() => onPick?.(suggestion)}
+            >
+              {suggestion}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export type AgentChatComposerProps = Labeled & {
+  ref?: React.Ref<HTMLTextAreaElement>
+  value?: string
+  defaultValue?: string
+  onValueChange?: (value: string) => void
+  onSend: (text: string) => void | Promise<boolean>
+  onStop?: () => void
+  sending?: boolean
+}
+
+/**
+ * Enter sends and Shift+Enter inserts a newline. Resolve to false to restore
+ * the submitted draft if the user hasn't started another. Providing onStop
+ * leaves sending available for queues unless sending is set.
+ */
+export function AgentChatComposer({
+  ref,
+  value,
+  defaultValue = "",
+  onValueChange,
+  onSend,
+  onStop,
+  sending,
+  labels,
+  className,
+}: AgentChatComposerProps) {
+  const [draft, setDraft] = React.useState(defaultValue)
+  const input = value ?? draft
+  const change = (next: string) => {
+    if (value === undefined) setDraft(next)
+    onValueChange?.(next)
+  }
+  // A delayed refusal must respect edits made after submit, including controlled updates.
+  const latest = React.useRef({ input, change })
+  React.useLayoutEffect(() => {
+    latest.current = { input, change }
+  })
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    if (sending || !input.trim()) return
+    change("")
+    const form = event.currentTarget
+    void Promise.resolve(onSend(input)).then((sent) => {
+      if (sent === false && form.isConnected && !latest.current.input) latest.current.change(input)
+    })
+  }
+  const placeholder = labels?.placeholder ?? defaults.placeholder
+  const stop = labels?.stop ?? defaults.stop
+  const send = labels?.send ?? defaults.send
+  return (
+    <form
+      data-slot="agent-chat-composer"
+      onSubmit={submit}
+      className={cn(
+        "mx-[max(10px,(100%_-_770px)/2)] mb-2.5 flex items-end gap-1.5 rounded-[14px] border border-border bg-card p-1.5 pl-2.5 text-sm focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-ring",
+        className
+      )}
+    >
+      <textarea
+        ref={ref}
+        rows={1}
+        value={input}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="field-sizing-content max-h-50 min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1 outline-none"
+        onChange={(event) => change(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            event.currentTarget.form?.requestSubmit()
+          }
+        }}
+      />
+      {onStop && (
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="outline"
+          aria-label={stop}
+          title={stop}
+          onClick={onStop}
+        >
+          <Square size={14} aria-hidden />
+        </Button>
+      )}
+      <Button
+        type="submit"
+        size="icon-sm"
+        aria-label={send}
+        title={send}
+        disabled={sending || !input.trim()}
+      >
+        <ArrowUp size={16} aria-hidden />
+      </Button>
+    </form>
+  )
+}
+
+const CHAT_CSS = `
+.cui-chat-log > * + * { margin-top: 16px; }
+.cui-chat-turn + .cui-chat-user-message { margin-top: 24px; }
+.cui-chat-user-message + .cui-chat-user-message { margin-top: 8px; }
+.cui-chat-turn + .cui-chat-turn { margin-top: 6px; }
+/* The outline grows independently of the text, around the first dot. */
+.cui-chat-prose::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--foreground) 6%, var(--background));
+}
+.cui-chat-prose[data-phase="thinking"]::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.cui-chat-prose :is(p, ul, ol, pre, blockquote, h1, h2, h3, h4, h5, h6, table) + * { margin-top: 10px; }
+.cui-chat-prose :is(h1, h2, h3, h4, h5, h6, strong) { font-weight: 600; }
+.cui-chat-prose :is(h1, h2) { font-size: 16px; }
+.cui-chat-prose ul { list-style: disc; }
+.cui-chat-prose ol { list-style: decimal; }
+.cui-chat-prose :is(ul, ol) { padding-inline-start: 20px; }
+.cui-chat-prose blockquote { border-left: 2px solid var(--border); padding-left: 10px; }
+.cui-chat-prose a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.cui-chat-prose code { font: 12px/1.5 var(--font-mono); }
+.cui-chat-prose pre, .cui-chat-prose table { display: block; overflow-x: auto; max-width: 100%; }
+.cui-chat-prose pre { padding: 10px; border-radius: 10px; background: var(--background); }
+.cui-chat-prose :is(td, th) { padding: 4px 8px; border: 1px solid var(--border); }
+/* Grow the actual transcript row and its preceding gap together. */
+@keyframes cui-chat-turn-in {
+  from { grid-template-rows: 0fr; margin-top: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cui-chat-turn[data-fresh] {
+    animation: cui-chat-turn-in 350ms cubic-bezier(.2,.78,.24,1);
+  }
+  .cui-chat-turn[data-fresh] > .cui-chat-turn-body { align-content: end; overflow: clip; }
+}
+.cui-chat-reply-link::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 14px;
+  align-self: end;
+  border: solid var(--border);
+  border-width: 2px 0 0 2px;
+  border-top-left-radius: 10px;
+  transform: translateY(4px);
+}
+.cui-chat-turn-body > .cui-chat-reply-link { margin-block-end: 0; }
+.cui-chat-prose[data-phase="typing"] .cui-chat-thinking-note { width: 30px; }
+.cui-chat-thinking-note > span[aria-hidden="true"] { opacity: 0; }
+.cui-chat-dots {
+  position: absolute;
+  left: 16px;
+  top: 19px;
+  width: 30px;
+  height: 6px;
+  pointer-events: none;
+}
+.cui-chat-dots i {
+  position: absolute;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+.cui-chat-dots i:nth-child(2) { left: 12px; }
+.cui-chat-dots i:nth-child(3) { left: 24px; }
+.cui-chat-prose[data-phase="thinking"] .cui-chat-dots i {
+  left: 3px;
+  opacity: 0;
+}
+.cui-chat-prose[data-phase="thinking"] .cui-chat-dots i:first-child {
+  opacity: 1;
+  background: var(--cui-chat-thinking, #d97853);
+  transform: scale(1.5);
+}
+.cui-chat-prose[data-phase="answer"] .cui-chat-dots { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .cui-chat-prose[data-fresh] {
+    transition: width 280ms cubic-bezier(.25,.6,.25,1), height 240ms ease-out;
+  }
+  .cui-chat-prose[data-fresh][data-phase="thinking"]::before {
+    animation: cui-chat-outline-in 360ms 150ms cubic-bezier(.32,0,.18,1) backwards;
+  }
+  .cui-chat-prose[data-phase="thinking"] .cui-chat-dots {
+    transform-origin: 6px 50%;
+    animation: cui-chat-seed-in 280ms 65ms ease-out backwards, cui-chat-pulse .8s .55s ease-in-out infinite alternate;
+  }
+  .cui-chat-prose[data-phase="thinking"] .cui-chat-thinking-note > span {
+    display: block;
+    animation: cui-chat-label-in 220ms 310ms ease-out backwards, cui-chat-uncover 210ms 310ms ease-out backwards;
+  }
+  .cui-chat-prose[data-fresh][data-phase="typing"] {
+    transition: width 340ms cubic-bezier(.42,0,.2,1), height 200ms ease-out;
+  }
+  .cui-chat-prose[data-phase="typing"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--border);
+    animation: cui-chat-outline-out 300ms ease-out forwards;
+    pointer-events: none;
+  }
+  .cui-chat-prose[data-phase="typing"]::before {
+    animation: cui-chat-fill 320ms linear both;
+  }
+  .cui-chat-prose[data-phase="typing"] .cui-chat-thinking-note > span { transition: opacity 125ms ease-out; }
+  .cui-chat-dots i {
+    transition: left 220ms 95ms cubic-bezier(.35,0,.25,1), transform 160ms ease-out,
+      background-color 110ms ease-out, opacity 85ms 100ms;
+  }
+  .cui-chat-prose[data-phase="typing"] .cui-chat-dots i { animation: cui-chat-dot .64s .32s ease-in-out infinite; }
+  .cui-chat-prose[data-phase="typing"] .cui-chat-dots i:nth-child(2) { animation-delay: .4s; }
+  .cui-chat-prose[data-phase="typing"] .cui-chat-dots i:nth-child(3) { animation-delay: .48s; }
+  .cui-chat-prose[data-phase="answer"] .cui-chat-dots { transform: scale(.5); transition: opacity 125ms, transform 140ms; }
+  .cui-chat-prose[data-phase="answer"] .cui-chat-answer { animation: cui-chat-label-in 190ms 145ms ease-out backwards; }
+  .cui-chat-prose .contents > :nth-child(2) .cui-stream-word { animation-delay: 95ms; }
+  .cui-chat-prose .contents > :nth-child(n+3) .cui-stream-word { animation-delay: 190ms; }
+}
+@keyframes cui-chat-outline-in {
+  from { inset: 21px calc(100% - 23px) 21px 21px; opacity: 0; }
+  45% { opacity: 1; }
+  to { inset: 0; opacity: 1; }
+}
+@keyframes cui-chat-uncover { from { clip-path: inset(0 65% 0 0); } to { clip-path: inset(0); } }
+@keyframes cui-chat-outline-out { to { opacity: 0; } }
+@keyframes cui-chat-seed-in { from { opacity: 0; transform: scale(.12); } }
+@keyframes cui-chat-label-in { from { opacity: 0; transform: translateY(4px); } }
+/* Start at the seed, meet the left edge, then sweep across the shrinking pill. */
+@keyframes cui-chat-fill {
+  from { clip-path: circle(4px at 22px 22px); }
+  24% { clip-path: circle(19px at 22px 22px); }
+  50% { clip-path: circle(46px at 22px 22px); }
+  78% { clip-path: circle(78px at 22px 22px); }
+  to { clip-path: circle(100% at 22px 22px); }
+}
+@keyframes cui-chat-pulse { to { opacity: .62; } }
+@keyframes cui-chat-dot { 0%, 100% { opacity: .45; } 45% { translate: 0 -3px; opacity: 1; } }
+`
