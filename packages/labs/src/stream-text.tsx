@@ -467,8 +467,8 @@ const STREAM_WORD_CSS = `
  * the elements it already has, so as `text` grows only the new words fade.
  *
  * Any renderer gets the same effect by giving each word of its output an
- * element with {@link STREAM_WORD_CLASS} — a Markdown renderer, with a plugin
- * that splits text nodes into such spans. The CSS comes with
+ * element with {@link STREAM_WORD_CLASS}. For Markdown, {@link rehypeStreamWords}
+ * splits text nodes into those spans. The CSS comes with
  * {@link StreamFade}, which `AgentMessage` and `AgentThinking` already wrap
  * around `renderText`.
  */
@@ -478,6 +478,56 @@ export function streamWords(text: string): React.ReactNode {
       {w}
     </span>
   ))
+}
+
+type HastElement = {
+  type: "element"
+  tagName: string
+  properties?: object
+  children: HastChild[]
+}
+
+type HastChild =
+  | HastElement
+  | { type: "text"; value: string }
+  | { type: "comment" | "raw" | "doctype" }
+
+/**
+ * Rehype plugin that wraps each rendered Markdown word and its trailing
+ * whitespace in a span with {@link STREAM_WORD_CLASS} for {@link StreamFade}.
+ * Leaves whitespace-only text nodes and `pre` and `code` subtrees untouched
+ * and omits doctypes.
+ *
+ * @example
+ * ```tsx
+ * import Markdown from "react-markdown"
+ * import { rehypeStreamWords, StreamFade } from "@charlotte-ui/labs/stream-text"
+ *
+ * <StreamFade>
+ *   <Markdown rehypePlugins={[rehypeStreamWords]}>{text}</Markdown>
+ * </StreamFade>
+ * ```
+ */
+export function rehypeStreamWords() {
+  function visit(parent: { type: "root"; children: HastChild[] } | HastElement) {
+    if (parent.type === "element" && (parent.tagName === "pre" || parent.tagName === "code")) return
+    const children: HastChild[] = []
+    for (const child of parent.children) {
+      if (child.type === "element") visit(child)
+      if (child.type === "text" && child.value.trim()) {
+        for (const word of child.value.match(/\S+\s*|\s+/g) ?? []) {
+          children.push({
+            type: "element",
+            tagName: "span",
+            properties: { className: [STREAM_WORD_CLASS] },
+            children: [{ type: "text", value: word }],
+          })
+        }
+      } else if (child.type !== "doctype") children.push(child)
+    }
+    parent.children = children
+  }
+  return visit
 }
 
 export type StreamFadeProps = {

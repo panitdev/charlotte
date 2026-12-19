@@ -25,8 +25,15 @@ Append to `text` as it arrives. The display trails arrival slightly to even out
 the pace, and a large burst shows at once. Text present on mount isn't animated.
 `prefers-reduced-motion` shows every update immediately.
 
-To render the text yourself, such as through Markdown, use `useStreamText` for
-the pacing, and `streamWords` with `StreamFade` for the fade.
+To render plain text yourself, use `useStreamText` for the pacing and
+`streamWords` with `StreamFade` for the fade.
+
+## Markdown
+
+With `react-markdown`, pass the text from `useStreamText` to `Markdown`, add
+`rehypeStreamWords` to its `rehypePlugins` array and wrap it in `StreamFade`.
+The plugin wraps each rendered word and its trailing whitespace in a span so
+only new words fade in. It leaves inline code and preformatted blocks alone.
 
 ## Props
 
