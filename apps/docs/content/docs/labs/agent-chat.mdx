@@ -51,9 +51,11 @@ remaining text catches up.
 Pass the log and textarea refs to `useSendMotion(log, composer)`. In `onSend`,
 call `capture(text)` before adding the user message. Render the message right
 away and hold back its reply while `landing` is true so the destination stays
-still during the 300 ms flight. The text keeps its final line breaks from
-the first frame. A scrolled draft shows its last lines first. A message
-taller than the log fades in place.
+still during the 350 ms flight. When the text, color and layout match, the
+composer text flies all the way to the bubble. Otherwise, or when the draft
+has scrolled, the bubble text flies in its final line breaks from the first
+frame. A scrolled draft keeps its last lines in view. A message taller than
+the log fades in place.
 
 Sending from history skips the flight and scrolls to the end over 180 ms.
 Long returns animate only the last viewport, up to 1,500 px. Scrolling

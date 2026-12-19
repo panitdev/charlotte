@@ -198,11 +198,13 @@ export function useAgentChatFollow(
 const reduced = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
-/** Keep the final bubble layout fixed while the outer box moves and resizes. */
-function flightLayer(bubble: HTMLElement, rect: DOMRect, scrolled: boolean) {
-  const layer = bubble.cloneNode(true) as HTMLElement
+/** A textarea has no selectable text nodes. Measure its value in a fixed-size mirror. */
+function flightLayer(source: HTMLElement, rect: DOMRect) {
+  const field = source instanceof HTMLTextAreaElement
+  const layer = field ? document.createElement("div") : (source.cloneNode(true) as HTMLElement)
+  if (field) layer.textContent = source.value
   layer.removeAttribute("id")
-  const style = getComputedStyle(bubble)
+  const style = getComputedStyle(source)
   // The font shorthand can be empty with features such as tabular figures.
   for (const property of style) {
     if (
@@ -217,28 +219,81 @@ function flightLayer(bubble: HTMLElement, rect: DOMRect, scrolled: boolean) {
   // unit when parsed again, especially for a line that fits exactly.
   const width = parseFloat(style.width)
   const height = parseFloat(style.height)
+  // Exclude a classic scrollbar without rounding fractional field widths.
+  const gutter = field ? source.offsetWidth - source.clientWidth : 0
   Object.assign(layer.style, {
     position: "absolute",
-    top: scrolled ? "auto" : "0",
-    bottom: scrolled ? "0" : "auto",
+    top: "0",
     left: "0",
     margin: "0",
     background: "transparent",
     maxWidth: "none",
     maxHeight: "none",
-    width: width + 0.001 + "px",
+    width: width - gutter + 0.001 + "px",
     height: height + 0.001 + "px",
-    transformOrigin: scrolled ? "bottom left" : "top left",
+    transformOrigin: "top left",
     transform: `scale(${rect.width / width}, ${rect.height / height})`,
   })
+  if (field) {
+    layer.style.overflow = "hidden"
+    layer.style.unicodeBidi = style.unicodeBidi
+  }
   return layer
 }
 
-const horizontal = { duration: 300, easing: "cubic-bezier(.23,1,.32,1)" }
-const vertical = { duration: 300, easing: "cubic-bezier(.1992,.0106,.2792,.9103)" }
+function flightGlyphs(layer: HTMLElement) {
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
+  let first: Text | undefined
+  let last: Text | undefined
+  let text = ""
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent?.trim()) continue
+    first ??= node as Text
+    last = node as Text
+    text += node.textContent
+  }
+  if (!first || !last) return
+
+  const range = document.createRange()
+  const start = first.data.search(/\S/)
+  range.setStart(first, start)
+  range.setEnd(first, start + (first.data.codePointAt(start)! > 0xffff ? 2 : 1))
+  const head = range.getBoundingClientRect()
+  const end = last.data.trimEnd().length
+  range.setStart(last, end - (/[\uDC00-\uDFFF]/.test(last.data[end - 1]) ? 2 : 1))
+  range.setEnd(last, end)
+  const tail = range.getBoundingClientRect()
+  return {
+    text: text.replace(/\s+/g, " ").trim(),
+    color: getComputedStyle(first.parentElement!).color,
+    x: head.left,
+    y: head.top,
+    dx: tail.left - head.left,
+    dy: tail.top - head.top,
+  }
+}
+
+function flightAxis(x1: number, y1: number, x2: number, y2: number) {
+  return {
+    curve: cubicBezier(x1, y1, x2, y2),
+    timing: { duration: 350, easing: `cubic-bezier(${x1},${y1},${x2},${y2})`, fill: "both" } as const,
+  }
+}
+
+const horizontal = flightAxis(0.2, 0.78, 0.24, 1)
+const vertical = flightAxis(0.2, 0.78, 0.24, 1)
+
+function moveLayer(layer: HTMLElement, x: number, y: number, toX = 0, toY = 0) {
+  return [
+    layer.animate({ translate: [`${x}px`, `${toX}px`] }, horizontal.timing),
+    layer.animate({ transform: [`translateY(${y}px)`, `translateY(${toY}px)`] }, vertical.timing),
+  ]
+}
 
 /**
  * Call capture(text) in onSend and hold the next turn back while landing is true.
+ * Only the composer copy flies when text, color and glyph offsets match in an unclipped draft.
+ * Otherwise the bubble's final layout flies alone from the first frame of the 350 ms flight.
  * A detached log returns to the end without flying. An oversized bubble fades in place.
  * Pass false as the second argument for a queued message that can land independently.
  */
@@ -252,7 +307,10 @@ export function useSendMotion(
   const pending = React.useRef<{
     waitForLanding: boolean
     detached: boolean
-    scrolled: boolean
+    field: HTMLElement
+    rect: DOMRect
+    scrollTop: number
+    clipped: boolean
     from: DOMRect
     previous?: Element
     text: string
@@ -294,6 +352,14 @@ export function useSendMotion(
     if (send.detached || !to.width) return
 
     const animations: Animation[] = []
+    // Shape the path in space. Retain the usual ease-out along the horizontal axis.
+    const run = to.left - send.from.left
+    const rise = Math.max(1, send.from.top - to.top)
+    const bend = Math.min(1, Math.max(0, (run / rise - 1) / 3))
+    const exponent = 1 + 2.5 * bend
+    const lift = Array.from({ length: 61 }, (_, i) => horizontal.curve(i / 60) ** exponent)
+    const liftTiming = { duration: horizontal.timing.duration, fill: "both" } as const
+
     // A short transcript grows upward. Move existing rows together into their new positions.
     if (send.anchor?.isConnected) {
       const delta = send.top - send.anchor.getBoundingClientRect().top
@@ -301,7 +367,10 @@ export function useSendMotion(
         for (const row of container.children) {
           if (row.contains(bubble)) break
           animations.push(
-            row.animate({ transform: [`translateY(${delta}px)`, "translateY(0)"] }, vertical)
+            row.animate(
+              { transform: lift.map((p) => `translateY(${delta * (1 - p)}px)`) },
+              liftTiming
+            )
           )
         }
       }
@@ -311,33 +380,108 @@ export function useSendMotion(
     const ghost = document.createElement("div")
     ghost.setAttribute("aria-hidden", "true")
     ghost.inert = true
+    const { from, field, rect } = send
+    // Exclude the controls where possible without clipping the final text layout.
+    const available = Math.min(from.width, Math.max(to.width, rect.right - from.left))
+    // Keep the full text viewport for measurement. Only the visible clip shrinks.
+    const width = Math.max(available, to.width)
+    const startWidth = Math.min(available, to.width + 12)
+    const height = Math.max(from.height, to.height)
+    // Anchor at the composer to avoid fractional resampling of the initial draft.
     Object.assign(ghost.style, {
       position: "fixed",
       zIndex: "50",
       pointerEvents: "none",
+      left: from.left + "px",
+      top: from.top + "px",
+      width: width + "px",
+      height: height + "px",
       overflow: "hidden",
     })
-    ghost.append(flightLayer(bubble, to, send.scrolled))
+    const copy = flightLayer(bubble, to)
+    const style = getComputedStyle(bubble)
+    const scaleX = to.width / parseFloat(style.width)
+    const scaleY = to.height / parseFloat(style.height)
+    const left = parseFloat(style.paddingLeft) * scaleX
+    const top = parseFloat(style.paddingTop) * scaleY
+    const right = to.width - parseFloat(style.paddingRight) * scaleX
+    const bottom = to.height - parseFloat(style.paddingBottom) * scaleY
+
+    // Two fixed-size viewports intersect at the text box. The first supplies
+    // its top-left corner, the second its bottom-right. Each moves relative
+    // to its parent, so the layers only need to undo the second corner's travel.
+    function part(parent: HTMLElement, x: number, y: number, overflow = "hidden") {
+      const node = document.createElement("div")
+      Object.assign(node.style, {
+        position: "absolute",
+        left: x + "px",
+        top: y + "px",
+        width: "100%",
+        height: "100%",
+        overflow,
+      })
+      parent.append(node)
+      return node
+    }
+    const clipStart = part(ghost, 0, 0)
+    const clipEnd = part(clipStart, -width, -height)
+    const layers = part(clipEnd, width, height, "visible")
+    layers.append(copy, field)
     document.body.append(ghost)
-    const from = send.from
-    const px = (a: number, b: number) => [a + "px", b + "px"]
-    const flight = ghost.animate(
-      { top: px(from.top, to.top), height: px(from.height, to.height) },
-      { ...vertical, fill: "both" }
+    if (send.scrollTop) field.scrollTop = send.scrollTop
+    const draft = flightGlyphs(field)
+    const message = flightGlyphs(copy)
+    const keepField =
+      !send.clipped &&
+      draft &&
+      message &&
+      draft.text === message.text &&
+      draft.color === message.color &&
+      Math.abs(draft.dx - message.dx) < 1 &&
+      Math.abs(draft.dy - message.dy) < 1
+
+    // Both copies start at the same origin. Offset the field at landing so their
+    // first glyphs coincide throughout, including under an ancestor scale.
+    const dx = draft && message ? message.x - draft.x : 0
+    const dy = draft && message ? message.y - draft.y : 0
+    const fieldLeft = rect.left - from.left
+    const fieldTop = rect.top - from.top
+    const y = fieldTop - dy
+    field.style.translate = `${dx}px ${dy}px`
+    const startY = send.scrollTop ? from.height - to.height : y
+    animations.push(
+      ...moveLayer(clipStart, fieldLeft, fieldTop, left, top),
+      ...moveLayer(clipEnd, rect.width, rect.height, right - left, bottom - top),
+      ...moveLayer(layers, -dx - rect.width, startY - fieldTop - rect.height, -right, -bottom)
     )
+
+    if (keepField) {
+      copy.style.visibility = "hidden"
+    } else {
+      clipStart.remove()
+      ghost.append(copy)
+      if (send.scrollTop) animations.push(...moveLayer(copy, 0, from.height - to.height))
+    }
+    const radius = parseFloat(style.borderTopLeftRadius)
+    // Sample both curves for the rounded clip without resizing the box.
+    const clipPath = Array.from({ length: 61 }, (_, i) => {
+      const across = horizontal.curve(i / 60)
+      const up = vertical.curve(i / 60)
+      const right = width - startWidth + (startWidth - to.width) * across
+      const bottom = height - from.height + (from.height - to.height) * up
+      return `inset(0 ${right}px ${bottom}px 0 round ${14 + (radius - 14) * across}px)`
+    })
+    const flight = ghost.animate({ clipPath }, { duration: 350, fill: "both" })
     animations.push(
       flight,
+      ghost.animate({ translate: ["0px", `${run}px`] }, horizontal.timing),
       ghost.animate(
-        { left: px(from.left, to.left), width: px(from.width, to.width) },
-        { ...horizontal, fill: "both" }
+        { transform: lift.map((p) => `translateY(${(to.top - from.top) * p}px)`) },
+        liftTiming
       ),
       ghost.animate(
-        { borderRadius: ["14px", getComputedStyle(bubble).borderRadius] },
-        { ...horizontal, fill: "both" }
-      ),
-      ghost.animate(
-        { backgroundColor: ["var(--card)", getComputedStyle(bubble).backgroundColor] },
-        { duration: 100, fill: "both" }
+        { backgroundColor: ["var(--card)", style.backgroundColor] },
+        { duration: 350, easing: "cubic-bezier(.2,.78,.24,1)", fill: "both" }
       )
     )
     const opacity = bubble.style.opacity
@@ -361,6 +505,13 @@ export function useSendMotion(
       if (send.waitForLanding) setLanding(false)
     }
     const input = cancelOnInput(container, finish)
+    // Avoid exposing a fragment of the placeholder beside a short draft.
+    const inputField = composer.current
+    if (startWidth < available && inputField?.matches(":placeholder-shown")) {
+      const reveal = inputField.animate({ opacity: [0, 0, 1] }, 80)
+      inputField.addEventListener("input", () => reveal.cancel(), { once: true, signal: input.signal })
+      animations.push(reveal)
+    }
     active.current = finish
     container.addEventListener("scroll", onScroll)
     flight.onfinish = finish
@@ -379,9 +530,13 @@ export function useSendMotion(
       if (detached) followEnd.get(container)?.()
       if (reduced() || !form.animate) return
       const anchor = container.firstElementChild
+      const rect = field.getBoundingClientRect()
       pending.current = {
         detached,
-        scrolled: field.scrollTop > 0,
+        field: flightLayer(field, rect),
+        rect,
+        scrollTop: field.scrollTop,
+        clipped: field.scrollTop !== 0 || field.scrollHeight > field.clientHeight + 1,
         waitForLanding,
         from: form.getBoundingClientRect(),
         previous: latest(),
