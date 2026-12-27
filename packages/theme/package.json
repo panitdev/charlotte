@@ -2,6 +2,7 @@
   "name": "@charlotte-ui/theme",
   "version": "0.1.1",
   "description": "Design tokens and base styles for Charlotte UI on Tailwind CSS v4.",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/panitdev/charlotte.git",

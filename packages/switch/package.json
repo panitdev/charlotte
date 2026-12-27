@@ -2,6 +2,7 @@
   "name": "@charlotte-ui/switch",
   "version": "0.1.0",
   "description": "Toggle switch with a Liquid Glass thumb.",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/panitdev/charlotte.git",

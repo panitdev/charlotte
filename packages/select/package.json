@@ -2,6 +2,7 @@
   "name": "@charlotte-ui/select",
   "version": "0.1.1",
   "description": "Select menu styled to sit alongside Input.",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/panitdev/charlotte.git",

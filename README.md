@@ -83,3 +83,7 @@ by `.github/workflows/preview.yml`, without touching npm. Install one by commit:
 ```sh
 npm i https://pkg.pr.new/@charlotte-ui/button@<sha>
 ```
+
+## License
+
+[MIT](LICENSE)

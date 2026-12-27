@@ -2,6 +2,7 @@
   "name": "@charlotte-ui/dialog",
   "version": "0.1.1",
   "description": "Dialog that becomes a bottom drawer on small screens, and an alert dialog for confirmations.",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/panitdev/charlotte.git",

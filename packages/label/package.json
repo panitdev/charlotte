@@ -2,6 +2,7 @@
   "name": "@charlotte-ui/label",
   "version": "0.1.0",
   "description": "Accessible form label.",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/panitdev/charlotte.git",
