@@ -27,6 +27,7 @@ import StreamTextDemo from "./demos/stream-text"
 import SwitchDemo from "./demos/switch"
 import TableDemo from "./demos/table"
 import TabsDemo from "./demos/tabs"
+import TabsIcons from "./demos/tabs-icons"
 import TabsOverflow from "./demos/tabs-overflow"
 import TabsUnderline from "./demos/tabs-underline"
 import TextareaDemo from "./demos/textarea"
@@ -47,6 +48,7 @@ const demos = {
   "switch": SwitchDemo,
   "table": TableDemo,
   "tabs": TabsDemo,
+  "tabs-icons": TabsIcons,
   "tabs-overflow": TabsOverflow,
   "tabs-underline": TabsUnderline,
   "textarea": TextareaDemo,
