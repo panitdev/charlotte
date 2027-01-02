@@ -13,6 +13,7 @@ under the `@charlotte-ui` scope.
 | `@charlotte-ui/switch` | Toggle switch |
 | `@charlotte-ui/card` | Card surface |
 | `@charlotte-ui/table` | Data table parts |
+| `@charlotte-ui/tabs` | Tabs with a sliding indicator |
 | `@charlotte-ui/dropdown-menu` | Dropdown menu |
 | `@charlotte-ui/dialog` | Dialog, a bottom drawer on small screens; alert dialog |
 | `@charlotte-ui/labs` | Experimental components; may change or go away |

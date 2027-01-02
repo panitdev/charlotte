@@ -13,6 +13,7 @@
     "components/select",
     "components/switch",
     "components/table",
+    "components/tabs",
     "components/textarea",
     "---Labs---",
     "labs/action-row",

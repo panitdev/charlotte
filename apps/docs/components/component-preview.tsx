@@ -26,6 +26,9 @@ import SidebarDemo from "./demos/sidebar"
 import StreamTextDemo from "./demos/stream-text"
 import SwitchDemo from "./demos/switch"
 import TableDemo from "./demos/table"
+import TabsDemo from "./demos/tabs"
+import TabsOverflow from "./demos/tabs-overflow"
+import TabsUnderline from "./demos/tabs-underline"
 import TextareaDemo from "./demos/textarea"
 
 /** Keys are file names in `./demos`: the preview and the code share one file. */
@@ -43,6 +46,9 @@ const demos = {
   "select": SelectDemo,
   "switch": SwitchDemo,
   "table": TableDemo,
+  "tabs": TabsDemo,
+  "tabs-overflow": TabsOverflow,
+  "tabs-underline": TabsUnderline,
   "textarea": TextareaDemo,
   "action-row": ActionRowDemo,
   "agent-chat": AgentChatDemo,

@@ -1,0 +1,54 @@
+---
+title: Tabs
+description: Tabs with a sliding pill or underline indicator.
+---
+
+## Installation
+
+```bash
+bun add @charlotte-ui/tabs framer-motion radix-ui
+```
+
+Set up [the theme](../installation.mdx) first.
+
+## Usage
+
+```tsx
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@charlotte-ui/tabs"
+```
+
+<ComponentPreview name="tabs" />
+
+Pressing the active tab turns its thumb into a glass lens. Dragging slides it
+across the tabs, and releasing selects the nearest enabled one.
+`prefers-reduced-motion` turns off the lens and the animation.
+
+## Underline
+
+Use `underline` for the sections of a page. It has no lens and no drag.
+
+<ComponentPreview name="tabs-underline" />
+
+## Overflow
+
+A list wider than its container scrolls, and keeps the active tab in view.
+
+<ComponentPreview name="tabs-overflow" />
+
+## Vertical
+
+`orientation="vertical"` on `Tabs` stacks the list beside the panel. Vertical
+lists always use the `underline` variant.
+
+## Props
+
+Each part also accepts the props of its Radix Tabs counterpart, except `asChild`
+on `TabsList`.
+
+### TabsList
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `variant` | `"pill" \| "underline"` | `"pill"` |
+| `size` | `"default" \| "sm"` | `"default"` |
+| `fullWidth` | `boolean` | `false` |
